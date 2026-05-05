@@ -1,0 +1,41 @@
+name: graduation_project
+description: "A new Flutter project."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  google_fonts: ^6.2.1
+  firebase_core: ^4.4.0
+  firebase_auth: ^6.1.4        # ✅ مضاف
+  firebase_database: ^12.0.3   # ✅ مضاف
+  intl: ^0.20.2
+  image_picker: ^1.1.2
+  file_picker: ^10.3.2
+  fl_chart: ^0.70.2
+  flutter_secure_storage: ^9.2.4
+  geolocator: ^13.0.2
+  shared_preferences: ^2.3.5
+  dio: ^5.8.0
+  flutter_blue_plus: ^1.35.5         # ✅ مضاف - Bluetooth
+  url_launcher: ^6.3.1                # ✅ مضاف - SMS
+  flutter_local_notifications: ^19.4.1  # ✅ مضاف - Notifications
+  permission_handler: ^12.0.1        # ✅ مضاف - Permissions
+  http_parser: ^4.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - images/
