@@ -1,17 +1,7 @@
-// lib/features/patient/BodyPatient/Doctor/booking_page.dart
-// ✅ FIXED:
-// 1. type يتبعت كـ 'clinic' أو 'online' فقط — الـ service هتحوله لـ int
-// 2. slotTaken check يشتغل صح بناءً على statusCode ورسالة الـ backend
-// 3. 12h AM/PM time format
-// 4. Organized day→date→slot flow
-// ✅ NEW FIX:
-// 5. _selSlot يتكلير صح لما تغير اليوم أو التاريخ
-// 6. debugPrint في _book و _goStep عشان نتابع القيم
-// 7. same-day conflict message واضحة للمستخدم
-// 8. _selSlot مش بيتبعت لو مش متعلق بالـ day المختار
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:graduation_project/features/patient/BodyPatient/Doctor/doctor_review_page.dart';
 import 'package:graduation_project/features/patient/BodyPatient/Doctor/medix_api_service.dart';
 
 // ══════════════════════════════════════════════════════════════════
@@ -533,9 +523,7 @@ class _BookingPageState extends State<BookingPage> with TickerProviderStateMixin
                 value: 'clinic', selected: _type == 'clinic', color: Colors.teal,
                 onTap: () => setState(() => _type = 'clinic')),
             const SizedBox(width: 14),
-            _VisitTypeCard(label: 'كشف أونلاين', sub: 'مكالمة فيديو', icon: Icons.videocam_rounded,
-                value: 'online', selected: _type == 'online', color: Colors.purple,
-                onTap: () => setState(() => _type = 'online')),
+           
           ]),
           const SizedBox(height: 32),
           _NextBtn(label: 'التالي — اختر الموعد', onTap: () => _goStep(1)),
@@ -744,9 +732,7 @@ class _BookingPageState extends State<BookingPage> with TickerProviderStateMixin
           child: Column(children: [
             _ConfirmRow(icon: Icons.calendar_today_rounded, label: 'الموعد', value: timeLabel, color: _p),
             Divider(color: Colors.grey.shade100, height: 1),
-            _ConfirmRow(icon: _type == 'clinic' ? Icons.local_hospital_rounded : Icons.videocam_rounded,
-                label: 'نوع الزيارة', value: _type == 'clinic' ? 'كشف في العيادة' : 'كشف أونلاين',
-                color: _type == 'clinic' ? Colors.teal : Colors.purple),
+           
             if (_notesCtrl.text.trim().isNotEmpty) ...[
               Divider(color: Colors.grey.shade100, height: 1),
               _ConfirmRow(icon: Icons.notes_rounded, label: 'ملاحظات', value: _notesCtrl.text.trim(), color: Colors.orange.shade600),
@@ -764,29 +750,105 @@ class _BookingPageState extends State<BookingPage> with TickerProviderStateMixin
     );
   }
 
-  // ════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
   // TAB 1 — APPOINTMENTS
   // ════════════════════════════════════════════════════════════════
 
   Widget _apptsTab() {
     if (_apptsLoading) return const Center(child: CircularProgressIndicator(color: _p));
     if (_appts.isEmpty) return _emptyState(Icons.calendar_today_outlined, 'لا توجد مواعيد', 'احجز موعدك الأول من تبويب "حجز موعد"');
-    return RefreshIndicator(color: _p, onRefresh: _loadAppts,
+    
+    return RefreshIndicator(
+      color: _p, 
+      onRefresh: _loadAppts,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         itemCount: _appts.length,
-        itemBuilder: (_, i) {
+        itemBuilder: (context, i) {
           final a = _appts[i];
-          return _PatientApptCard(
-            appt: a,
-            cancelling: _cancellingId == a.id,
-            onCancel: () => _confirmCancel(a.id, a.date),
-          );
+          
+          // تأمين التحقق من حالة الموعد لمنع الـ Null Pointer Error
+          final statusString = (a.status ?? '').toString().toLowerCase();
+          final isCompleted = statusString == 'completed' || 
+                              statusString == 'مكتمل' || 
+                              statusString == 'success';
+
+          return Container(
+  margin: const EdgeInsets.only(bottom: 14),
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    boxShadow: [BoxShadow(color: Colors.black.withOpacity(.05), blurRadius: 14, offset: const Offset(0, 3))],
+  ),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      // الكارت الأصلي — بس بدون margin وبدون boxShadow
+      _PatientApptCard(
+        appt: a,
+        cancelling: _cancellingId == a.id,
+        onCancel: () => _confirmCancel(a.id, a.date),
+      ),
+
+      if (isCompleted)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.green.shade100),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    final bool? refreshed = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => DoctorReviewPage(
+                          doctorId: widget.doctor.id,
+                          doctorName: widget.doctor.fullName,
+                        ),
+                      ),
+                    );
+                    if (refreshed == true) _loadAppts();
+                  },
+                  icon: const Icon(Icons.rate_review_rounded, size: 16, color: Colors.white),
+                  label: Text(
+                    'تقييم الطبيب وترك تعليق',
+                    style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    elevation: 0,
+                  ),
+                ),
+                Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: Colors.green, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      'كشف مكتمل',
+                      style: GoogleFonts.cairo(color: Colors.green.shade700, fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  ),
+);
         },
       ),
     );
   }
-
   // ════════════════════════════════════════════════════════════════
   // TAB 2 — REPORTS
   // ════════════════════════════════════════════════════════════════
@@ -979,9 +1041,8 @@ class _PatientApptCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.05), blurRadius: 14, offset: const Offset(0,3))]),
+          ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
@@ -1303,9 +1364,7 @@ class _SuccessSheet extends StatelessWidget {
                 child: Column(children: [
                   _SR(icon: Icons.access_time_rounded, label: 'الموعد', value: slotLabel, color: _p),
                   const SizedBox(height: 10),
-                  _SR(icon: type == 'clinic' ? Icons.local_hospital_rounded : Icons.videocam_rounded,
-                      label: 'النوع', value: type == 'clinic' ? 'كشف في العيادة' : 'كشف أونلاين',
-                      color: type == 'clinic' ? Colors.teal : Colors.purple),
+                
                 ])),
             const SizedBox(height: 22),
             SizedBox(width: double.infinity, height: 54,

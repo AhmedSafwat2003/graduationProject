@@ -18,6 +18,12 @@ class LoginPatientApiService {
   static const String searchDoctorsEndpoint = '/api/Patient/GetDoctorsBySearch';
   static const String specializationsEndpoint =
       '/api/Registeration/GetAllSpecialization';
+  static const String profileEndpoint = '/api/Patient/Profile';
+  // ✅ Forget & Reset Password Endpoints
+  static const String forgetPasswordEndpoint =
+      '/api/Authentication/ForgetPasssword'; // 3 s's كما هو في الـ API
+  static const String resetPasswordEndpoint =
+      '/api/Authentication/ResetPassword';
 
   static final Dio _dio = Dio(
     BaseOptions(
@@ -114,6 +120,182 @@ class LoginPatientApiService {
         };
       }
       return {'success': false, 'message': 'فشل تسجيل الدخول'};
+    } on DioException catch (e) {
+      return _handleError(e);
+    } on SocketException {
+      return {'success': false, 'message': 'لا يوجد اتصال بالإنترنت'};
+    } catch (e) {
+      return {'success': false, 'message': 'خطأ: ${e.toString()}'};
+    }
+  }
+
+  // ── Get Patient Profile ──────────────────────────────────────
+  static Future<Map<String, dynamic>> getProfile() async {
+    try {
+      final token = await getAccessToken();
+      print('🔵 [Patient] جلب بيانات البروفايل...');
+
+      final response = await _dio.get(
+        profileEndpoint,
+        options: Options(
+          headers: {
+            'accept': 'text/plain',
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
+          validateStatus: (s) => s != null && s < 600,
+        ),
+      );
+
+      print('✅ [Profile] Status: ${response.statusCode}');
+      print('✅ [Profile] Data:   ${response.data}');
+
+      if (response.statusCode == 200) {
+        final data = response.data;
+        if (data is Map) {
+          return {
+            'success': true,
+            'fullName': data['fullName']?.toString() ?? '',
+            'img': data['img']?.toString() ?? '',
+            'raw': data,
+          };
+        }
+        return {'success': false, 'message': 'صيغة بيانات غير متوقعة'};
+      }
+
+      if (response.statusCode == 401) {
+        return {
+          'success': false,
+          'message': 'انتهت الجلسة، يرجى تسجيل الدخول من جديد',
+          'unauthorized': true,
+        };
+      }
+
+      return {
+        'success': false,
+        'message': 'فشل جلب البروفايل (${response.statusCode})',
+      };
+    } on DioException catch (e) {
+      return _handleError(e);
+    } catch (e) {
+      return {'success': false, 'message': 'خطأ: ${e.toString()}'};
+    }
+  }
+
+  // ✅ بناء رابط الصورة الكامل
+  static String getFullImageUrl(String? imgPath) {
+    if (imgPath == null || imgPath.trim().isEmpty) return '';
+    if (imgPath.startsWith('http://') || imgPath.startsWith('https://')) {
+      return imgPath;
+    }
+    if (imgPath.startsWith('/')) return '$baseUrl$imgPath';
+    return '$baseUrl/$imgPath';
+  }
+
+  // ── Forget Password ──────────────────────────────────────────
+  // POST /api/Authentication/ForgetPasssword
+  // Body: multipart/form-data → Email: string
+  // Response: { "iSucsses": true, "message": "..." }
+  static Future<Map<String, dynamic>> forgetPassword({
+    required String email,
+  }) async {
+    try {
+      print('🔵 [ForgetPassword] إرسال طلب استعادة كلمة السر للإيميل: $email');
+
+      final formData = FormData.fromMap({'Email': email});
+
+      final response = await _dio.post(
+        forgetPasswordEndpoint,
+        data: formData,
+        options: Options(
+          headers: {'accept': 'text/plain'},
+          validateStatus: (s) => s != null && s < 600,
+        ),
+      );
+
+      print('✅ [ForgetPassword] Status: ${response.statusCode}');
+      print('✅ [ForgetPassword] Data:   ${response.data}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        if (data is Map) {
+          final success = data['iSucsses'] ?? data['isSuccess'] ?? false;
+          return {
+            'success': success,
+            'message': data['message'] ??
+                (success ? 'تم إرسال رابط إعادة التعيين' : 'فشل الإرسال'),
+          };
+        }
+        return {'success': true, 'message': 'تم إرسال رابط إعادة التعيين'};
+      }
+
+      return {
+        'success': false,
+        'message': 'البريد الإلكتروني غير مسجل (${response.statusCode})',
+      };
+    } on DioException catch (e) {
+      return _handleError(e);
+    } on SocketException {
+      return {'success': false, 'message': 'لا يوجد اتصال بالإنترنت'};
+    } catch (e) {
+      return {'success': false, 'message': 'خطأ: ${e.toString()}'};
+    }
+  }
+
+  // ── Reset Password ───────────────────────────────────────────
+  // PUT /api/Authentication/ResetPassword
+  // Body: multipart/form-data
+  //   ResetDto.UserId      → string (من الإيميل)
+  //   ResetDto.Token       → string (من الإيميل)
+  //   ResetDto.NewPassword → string
+  // Response: { "iSucsses": true, "message": "..." }
+  static Future<Map<String, dynamic>> resetPassword({
+    required String userId,
+    required String token,
+    required String newPassword,
+  }) async {
+    try {
+      print('🔵 [ResetPassword] إعادة تعيين كلمة السر | userId: $userId');
+
+      final formData = FormData.fromMap({
+        'ResetDto.UserId': userId,
+        'ResetDto.Token': token,
+        'ResetDto.NewPassword': newPassword,
+      });
+
+      final response = await _dio.put(
+        resetPasswordEndpoint,
+        data: formData,
+        options: Options(
+          headers: {'accept': 'text/plain'},
+          validateStatus: (s) => s != null && s < 600,
+        ),
+      );
+
+      print('✅ [ResetPassword] Status: ${response.statusCode}');
+      print('✅ [ResetPassword] Data:   ${response.data}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        if (data is Map) {
+          final success = data['iSucsses'] ?? data['isSuccess'] ?? false;
+          return {
+            'success': success,
+            'message': data['message'] ??
+                (success
+                    ? 'تم إعادة تعيين كلمة السر بنجاح'
+                    : 'فشل إعادة التعيين'),
+          };
+        }
+        return {'success': true, 'message': 'تم إعادة تعيين كلمة السر بنجاح'};
+      }
+
+      final data = response.data;
+      String msg = 'فشل إعادة التعيين (${response.statusCode})';
+      if (data is Map) {
+        msg = data['message'] ?? data['title'] ?? msg;
+      }
+      return {'success': false, 'message': msg};
     } on DioException catch (e) {
       return _handleError(e);
     } on SocketException {
@@ -447,11 +629,44 @@ class LoginPatientApiService {
   static Future<String?> getAccessToken() async =>
       (await SharedPreferences.getInstance()).getString(_tokenKey);
 
+  static Future<String?> getRefreshToken() async =>
+      (await SharedPreferences.getInstance()).getString(_refreshKey);
+
   static Future<bool> isLoggedIn() async {
     final t = await getAccessToken();
     return t != null && t.isNotEmpty;
   }
+// ─── Remember Me ───────────────────────────────────────
+static const String _keyRememberMe    = 'patient_remember_me';
+static const String _keySavedEmail    = 'patient_saved_email';
+static const String _keySavedPassword = 'patient_saved_password';
 
+static Future<void> saveCredentials({
+  required String email,
+  required String password,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool(_keyRememberMe, true);
+  await prefs.setString(_keySavedEmail, email);
+  await prefs.setString(_keySavedPassword, password);
+}
+
+static Future<void> clearCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(_keyRememberMe);
+  await prefs.remove(_keySavedEmail);
+  await prefs.remove(_keySavedPassword);
+}
+
+static Future<Map<String, String?>> getSavedCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  final rememberMe = prefs.getBool(_keyRememberMe) ?? false;
+  if (!rememberMe) return {'email': null, 'password': null};
+  return {
+    'email':    prefs.getString(_keySavedEmail),
+    'password': prefs.getString(_keySavedPassword),
+  };
+}
   static Future<String?> getUserType() async =>
       (await SharedPreferences.getInstance()).getString(_userTypeKey);
 
@@ -474,8 +689,7 @@ class LoginPatientApiService {
       final response = await _dio.post(
         refreshTokenEndpoint,
         data: {'refreshToken': refresh},
-        options:
-            Options(contentType: Headers.formUrlEncodedContentType),
+        options: Options(contentType: Headers.formUrlEncodedContentType),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
         if (response.data['accessToken'] != null) {

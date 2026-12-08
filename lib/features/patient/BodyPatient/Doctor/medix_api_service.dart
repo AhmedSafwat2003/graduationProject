@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:dio/dio.dart' as dio;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,6 +40,14 @@ class DoctorModel {
   final List<String> clincNumbers;
   final String?      experence;
   final String?      degree;
+  // ✅ السعر — موجود في DoctorModel أصلاً (مستخدم في specializations_page)
+  final num?     price;
+  final num?     consultationFee;
+  // ✅ جديد — لازمين عشان نحسب "الأقرب" محلياً من GetDoctorsBySearch
+  // بدل الاعتماد على endpoint منفصل (nearest-doctors) كان بيسبب
+  // التأخير وعدم ثبات ظهور الصورة
+  final double?  latitude;
+  final double?  longitude;
 
   const DoctorModel({
     required this.id,
@@ -57,6 +66,10 @@ class DoctorModel {
     required this.clincNumbers,
     this.experence,
     this.degree,
+    this.price,
+    this.consultationFee,
+    this.latitude,
+    this.longitude,
   });
 
   factory DoctorModel.fromJson(Map<String, dynamic> json) => DoctorModel(
@@ -65,7 +78,7 @@ class DoctorModel {
     userName:       json['userName']?.toString()    ?? '',
     email:          json['email']?.toString()       ?? '',
     gender:         json['gender']?.toString()      ?? '',
-    img:            json['img']?.toString(),
+img: (json['img']?.toString().isNotEmpty == true) ? json['img']?.toString() : null,
     age:            (json['age'] as num?)?.toInt()  ?? 0,
     governorate:    json['governorate']?.toString() ?? '',
     city:           json['city']?.toString()        ?? '',
@@ -78,12 +91,17 @@ class DoctorModel {
     ),
     experence: (json['experence'] ?? json['experience'])?.toString(),
     degree:    json['degree']?.toString(),
+    price:           json['price'] as num?,
+    consultationFee: (json['consultationFee'] ?? json['price']) as num?,
+    // ✅ جديد — latitude/longitude من نفس الـ response
+    latitude:  (json['latitude']  as num?)?.toDouble(),
+    longitude: (json['longitude'] as num?)?.toDouble(),
   );
 }
 
 typedef DoctorFromApi = DoctorModel;
 
-// ── Doctor Details (Admin endpoint) ─────────────────────────────
+// ── Doctor Details (Admin endpoint + merged price/img/rating) ──
 class DoctorDetailsModel {
   final String  id;
   final String? ssn;
@@ -106,6 +124,12 @@ class DoctorDetailsModel {
   final double  rattingAverage;
   final String? bio;
   final List<String> clincNumbers;
+  // ✅ FIX: الحقول دي كانت ناقصة بالكامل من الموديل ده، فحتى لو
+  // الـ API رجّعت السعر، الشاشة كانت بتعرض فاضي لأن الموديل مكنش بيقرأه
+  final num?     price;
+  final num?     consultationFee;
+  final double?  latitude;
+  final double?  longitude;
 
   const DoctorDetailsModel({
     required this.id,
@@ -129,6 +153,10 @@ class DoctorDetailsModel {
     this.rattingAverage = 0.0,
     this.bio,
     this.clincNumbers = const [],
+    this.price,
+    this.consultationFee,
+    this.latitude,
+    this.longitude,
   });
 
   factory DoctorDetailsModel.fromJson(Map<String, dynamic> json) =>
@@ -156,7 +184,15 @@ class DoctorDetailsModel {
         clincNumbers:     List<String>.from(
           json['clincNumbers'] ?? json['clinicNumbers'] ?? [],
         ),
+        // ✅ السعر — بياخد price أو consultationFee (أيهما متاح)
+        price:            json['price'] as num?,
+        consultationFee:  (json['consultationFee'] ?? json['price']) as num?,
+        latitude:         (json['latitude']  as num?)?.toDouble(),
+        longitude:        (json['longitude'] as num?)?.toDouble(),
       );
+
+  // ✅ Helper موحّد للسعر — تستخدمه الشاشة بدل القراءة المباشرة
+  num get effectivePrice => price ?? consultationFee ?? 0;
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -800,36 +836,118 @@ class MedixApiService {
 
   // ══════════════════════════════════════════════════════════════
   // GET DOCTOR DETAILS
+  // ✅ FIX: /api/Admin/GetDoctorDetails هو endpoint أدمن ومش بيرجع
+  // price/img بشكل موثوق (وموديل DoctorDetailsModel كان أصلاً ناقص
+  // حقول price/consultationFee فحتى لو رجعت من السيرفر كانت تُتجاهل).
+  //
+  // الحل: نجيب الأساسيات الموثوقة (السعر، الصورة، التقييم، المحافظة،
+  // العنوان) من /api/Patient/GetDoctorsBySearch — وهو نفس الـ endpoint
+  // المستخدم في صفحة قائمة الدكاترة والمؤكد أنه يرجّع هذه الحقول —
+  // ثم ندمجها مع أي حقول إضافية اختيارية (bio, ssn, certificationImg)
+  // من Admin endpoint لو نجح الطلب، بدون أي تكرار للنداء لكل دكتور.
   // ══════════════════════════════════════════════════════════════
   static Future<DoctorDetailsModel?> getDoctorDetails(String doctorId) async {
+    if (doctorId.isEmpty) return null;
+
+    // 1) المصدر الموثوق للسعر/الصورة/التقييم/الموقع
+    final fromSearch = await _findDoctorViaSearch(doctorId);
+
+    // 2) حقول إضافية اختيارية من Admin (لو فشلت، نكمل بدونها بدون التأثير على باقي البيانات)
+    Map<String, dynamic>? adminExtra;
     try {
       final token = await _token();
-      if (token == null) return null;
-
-      final resp = await _dio.get(
-        '/api/Admin/GetDoctorDetails',
-        queryParameters: {'doctorId': doctorId},
-        options: Options(
-          headers: {
-            'accept':        'text/plain',
-            'Authorization': 'Bearer $token',
-          },
-          validateStatus: (s) => s != null && s < 600,
-        ),
-      );
-
-      if (resp.statusCode == 200 && resp.data != null) {
-        final raw = resp.data;
-        if (raw is Map<String, dynamic>) return DoctorDetailsModel.fromJson(raw);
-        if (raw is List && raw.isNotEmpty) {
-          return DoctorDetailsModel.fromJson(raw.first as Map<String, dynamic>);
+      if (token != null) {
+        final resp = await _dio.get(
+          '/api/Admin/GetDoctorDetails',
+          queryParameters: {'doctorId': doctorId},
+          options: Options(
+            headers: {
+              'accept':        'text/plain',
+              'Authorization': 'Bearer $token',
+            },
+            validateStatus: (s) => s != null && s < 600,
+          ),
+        );
+        if (resp.statusCode == 200 && resp.data != null) {
+          final raw = resp.data;
+          if (raw is Map<String, dynamic>) adminExtra = raw;
+          if (raw is List && raw.isNotEmpty) {
+            adminExtra = raw.first as Map<String, dynamic>;
+          }
         }
       }
-      return null;
     } catch (e) {
-      debugPrint('❌ getDoctorDetails: $e');
-      return null;
+      debugPrint('⚠️ Admin/GetDoctorDetails (extra fields) failed: $e');
     }
+
+    if (fromSearch == null && adminExtra == null) return null;
+
+    // ✅ دمج: fromSearch هو مصدر الحقيقة للسعر/الصورة/التقييم/الموقع.
+    // لو فيه تعارض في نفس المفتاح، fromSearch بيفوز لأنه المصدر الموثوق.
+    final merged = <String, dynamic>{
+      ...(adminExtra ?? {}),
+      ...(fromSearch ?? {}),
+    };
+
+    if (merged.isEmpty) return null;
+    return DoctorDetailsModel.fromJson(merged);
+  }
+
+  // ✅ بحث عن دكتور واحد بمعرفه عبر GetDoctorsBySearch (مرة واحدة فقط،
+  // بدون أي تكرار للنداء لكل دكتور — فرق جوهري عن أي حل قديم كان يضرب
+  // على endpoint منفصل لكل دكتور).
+  static Future<Map<String, dynamic>?> _findDoctorViaSearch(String doctorId) async {
+    final patientToken = await _getPatientToken() ?? await _getAnyToken();
+    if (patientToken == null) return null;
+
+    // محاولة 1: فلترة مباشرة بمعرف الدكتور لو الباراميتر مدعوم في الـ API
+    try {
+      final resp = await _patientGet(
+        '/api/Patient/GetDoctorsBySearch',
+        token: patientToken,
+        queryParameters: {'searching.DoctorId': doctorId},
+      );
+      if (resp.statusCode == 200) {
+        final match = _extractDoctorJsonById(resp.data, doctorId);
+        if (match != null) return match;
+      }
+    } catch (e) {
+      debugPrint('⚠️ GetDoctorsBySearch by DoctorId failed: $e');
+    }
+
+    // محاولة 2 (fallback): جلب كل الدكاترة بدون فلتر تخصص ثم إيجاد
+    // المطلوب محلياً بالـ id — مرة واحدة فقط
+    try {
+      final resp = await _patientGet(
+        '/api/Patient/GetDoctorsBySearch',
+        token: patientToken,
+        queryParameters: const {},
+      );
+      if (resp.statusCode == 200) {
+        return _extractDoctorJsonById(resp.data, doctorId);
+      }
+    } catch (e) {
+      debugPrint('⚠️ GetDoctorsBySearch fallback failed: $e');
+    }
+
+    return null;
+  }
+
+  static Map<String, dynamic>? _extractDoctorJsonById(dynamic raw, String doctorId) {
+    List<dynamic> list = [];
+    if (raw is List) {
+      list = raw;
+    } else if (raw is Map) {
+      final inner = raw['data'] ?? raw['items'] ?? raw['doctors'];
+      if (inner is List) list = inner;
+    }
+    for (final item in list) {
+      if (item is Map<String, dynamic>) {
+        final id = (item['id'] ?? item['doctorId'] ?? '').toString();
+        if (id == doctorId) return item;
+      }
+    }
+    return null;
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -1729,5 +1847,62 @@ class MedixApiService {
       return {'success': false, 'message': _extractMsg(resp.data, resp.statusCode)};
     } on DioException catch (e) { return _onDioErr(e); }
     catch (e) { return {'success': false, 'message': e.toString()}; }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // RATING / COMMENT
+  // ══════════════════════════════════════════════════════════════
+  static Future<Map<String, dynamic>> makeDoctorRate({
+    required String targetId,
+    required String rating,
+    required String comment,
+  }) async {
+    try {
+      final formData = dio.FormData.fromMap({
+        'Comment': comment,
+      });
+
+      final response = await _dio.post(
+        '/api/Patient/MakingRate',
+        queryParameters: {
+          'TargetId': targetId,
+          'Rateing': rating,
+        },
+        data: formData,
+      );
+
+      if (response.statusCode == 200) {
+        return {'success': true, 'message': response.data.toString()};
+      }
+      return {'success': false, 'message': 'فشل حفظ التقييم'};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> makeDoctorComment({
+    required String targetId,
+    required String comment,
+  }) async {
+    try {
+      final formData = dio.FormData.fromMap({
+        'Comment': comment,
+      });
+
+      final response = await _dio.post(
+        '/api/Patient/MakingComment',
+        queryParameters: {
+          'TargetId': targetId,
+        },
+        data: formData,
+      );
+
+      if (response.statusCode == 200) {
+        return {'success': true, 'message': response.data.toString()};
+      }
+      return {'success': false, 'message': 'فشل حفظ التعليق'};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
   }
 }

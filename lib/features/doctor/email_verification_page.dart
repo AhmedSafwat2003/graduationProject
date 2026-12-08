@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:graduation_project/features/doctor/doctor_api_service.dart';
+import 'package:graduation_project/features/doctor/doctor_login_page.dart';
 
 class EmailVerificationPage extends StatefulWidget {
   final String userId;
@@ -69,6 +70,8 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
     });
   }
 
+  // ✅ إرسال رمز التحقق — endpoint: POST /api/Registeration/ConfirmationEmailType
+  // Parameters: TypeDTO.UserId (query) + TypeDTO.Type (query) = "otp" أو "link"
   Future<void> _sendConfirmation(String type) async {
     setState(() { _isSending = true; _selectedType = type; });
     try {
@@ -77,6 +80,8 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
         type:   type,
       );
       if (!mounted) return;
+
+      // ✅ الـ API يرجع { "iSucsses": true, "message": "...", ... }
       if (result['success'] == true) {
         setState(() => _isSent = true);
         _animController.forward(from: 0);
@@ -87,12 +92,15 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
         setState(() => _selectedType = null);
       }
     } catch (e) {
-      if (mounted) _showSnack('خطأ غير متوقع', Colors.red);
+      print('❌ sendConfirmation error: $e');
+      if (mounted) _showSnack('خطأ غير متوقع: ${e.toString()}', Colors.red);
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
   }
 
+  // ✅ التحقق بالـ OTP — endpoint: POST /api/Registeration/VerifyEmailOTP
+  // Parameters: UserId (query) + Otp (query)
   Future<void> _verifyOtp() async {
     final otp = _otpControllers.map((c) => c.text).join();
     if (otp.length < 6) {
@@ -101,25 +109,35 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
     }
     setState(() => _isVerifying = true);
     try {
-      final result = await DoctorApiService.verifyOtp(
-        userId: widget.userId,
-        otp:    otp,
+          final result = await DoctorApiService.verifyOtp(
+          userId: widget.userId,
+        otp:otp,
       );
       if (!mounted) return;
+
       if (result['success'] == true) {
-        _showSnack(result['message'] ?? 'تم التحقق بنجاح ✅', Colors.green);
+        _showSnack('✅ تم تأكيد البريد الإلكتروني بنجاح! يمكنك تسجيل الدخول الآن', Colors.green);
         await Future.delayed(const Duration(seconds: 1));
-        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+        if (mounted) _goToLogin();
       } else {
-        _showSnack(result['message'] ?? 'رمز غير صحيح', Colors.red);
+        _showSnack(result['message'] ?? 'رمز غير صحيح أو منتهي الصلاحية', Colors.red);
         for (var c in _otpControllers) c.clear();
         _focusNodes.first.requestFocus();
       }
     } catch (e) {
-      if (mounted) _showSnack('خطأ غير متوقع', Colors.red);
+      print('❌ verifyOtp error: $e');
+      if (mounted) _showSnack('خطأ غير متوقع: ${e.toString()}', Colors.red);
     } finally {
       if (mounted) setState(() => _isVerifying = false);
     }
+  }
+
+  // ✅ التنقل لصفحة اللوجن بعد التحقق (يمسح كل الـ stack)
+  void _goToLogin() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
+      (route) => false,
+    );
   }
 
   void _showSnack(String msg, Color color) {
@@ -250,7 +268,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
                     ),
                     const SizedBox(height: 28),
 
-                    // Verify button
+                    // ✅ Verify button — يستخدم /api/Registeration/VerifyEmailOTP
                     SizedBox(
                       width: double.infinity, height: 54,
                       child: ElevatedButton(
@@ -266,7 +284,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
                                 width: 24, height: 24,
                                 child: CircularProgressIndicator(
                                     color: Colors.white, strokeWidth: 2.5))
-                            : Text('تحقق',
+                            : Text('تحقق وتفعيل الحساب',
                                 style: GoogleFonts.cairo(
                                     fontSize:   18,
                                     fontWeight: FontWeight.bold,
@@ -329,7 +347,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
                                 fontSize: 18, fontWeight: FontWeight.bold, color: _primary)),
                         const SizedBox(height: 8),
                         Text(
-                          'افتح بريدك الإلكتروني واضغط على الرابط لتفعيل حسابك',
+                          'افتح بريدك الإلكتروني واضغط على الرابط لتفعيل حسابك،\nثم ارجع هنا واضغط "تم التفعيل"',
                           style: GoogleFonts.cairo(
                               fontSize: 14, color: Colors.grey.shade600),
                           textAlign: TextAlign.center,
@@ -337,6 +355,28 @@ class _EmailVerificationPageState extends State<EmailVerificationPage>
                       ]),
                     ),
                     const SizedBox(height: 24),
+
+                    // ✅ زر "تم التفعيل" — ينتقل مباشرة للوجن
+                    SizedBox(
+                      width: double.infinity, height: 54,
+                      child: ElevatedButton.icon(
+                        onPressed: _goToLogin,
+                        icon:  const Icon(Icons.login, color: Colors.white),
+                        label: Text('تم التفعيل — سجّل الدخول',
+                            style: GoogleFonts.cairo(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          elevation: 2,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
                     _countdown > 0
                         ? Text('يمكنك إعادة الإرسال بعد $_countdown ثانية',
                             style: GoogleFonts.cairo(fontSize: 13, color: Colors.grey))

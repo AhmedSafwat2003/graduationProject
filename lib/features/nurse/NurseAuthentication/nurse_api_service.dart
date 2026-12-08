@@ -25,11 +25,86 @@ class NurseApiService {
   // ✅ Email Verification Endpoints
   static const String confirmationEmailTypeEndpoint =
       '/api/Registeration/ConfirmationEmailType';
-  static const String verifyOtpEndpoint =
-      '/api/Registeration/VerifyOTP';
+  static const String verifyOtpEndpoint = '/api/Registeration/VerifyEmailOTP';
   static const String verifyEmailEndpoint =
       '/api/Registeration/VerifyEmail';
+  // ضيفهم جنب باقي الـ Endpoints
+static const String forgetPasswordOtpEndpoint = '/api/Authentication/ForgetPassswordViaOtp';
+static const String resetPasswordOtpEndpoint  = '/api/Authentication/ResetPasswordByOtp';
 
+/// إرسال OTP لإعادة تعيين كلمة السر
+static Future<Map<String, dynamic>> forgetPasswordViaOtp({
+  required String email,
+}) async {
+  try {
+    final formData = FormData.fromMap({'Email': email});
+
+    final response = await _dio.post(
+      forgetPasswordOtpEndpoint,
+      data: formData,
+      options: Options(
+        headers:        {'Accept': 'application/json'},
+        validateStatus: (s) => s != null && s < 600,
+      ),
+    );
+
+    final data = response.data;
+    if ((response.statusCode == 200 || response.statusCode == 201) &&
+        data is Map && (data['iSucsses'] ?? data['isSuccess'] ?? false) == true) {
+      return {'success': true, 'message': data['message'] ?? 'تم إرسال الرمز بنجاح'};
+    }
+    return {
+      'success': false,
+      'message': data is Map
+          ? (data['message'] ?? 'فشل إرسال الرمز')
+          : _extractErrorMessage(data, response.statusCode),
+    };
+  } on DioException catch (e) {
+    return _handleDioError(e);
+  } catch (e) {
+    return {'success': false, 'message': 'حدث خطأ: ${e.toString()}'};
+  }
+}
+
+/// إعادة تعيين كلمة السر باستخدام الـ OTP
+static Future<Map<String, dynamic>> resetPasswordByOtp({
+  required String email,
+  required String otp,
+  required String newPassword,
+}) async {
+  try {
+    final formData = FormData.fromMap({
+      'ResetDto.Email':       email,
+      'ResetDto.Otp':         otp,
+      'ResetDto.NewPassword': newPassword,
+    });
+
+    final response = await _dio.put(
+      resetPasswordOtpEndpoint,
+      data: formData,
+      options: Options(
+        headers:        {'Accept': 'application/json'},
+        validateStatus: (s) => s != null && s < 600,
+      ),
+    );
+
+    final data = response.data;
+    if ((response.statusCode == 200 || response.statusCode == 201) &&
+        data is Map && (data['iSucsses'] ?? data['isSuccess'] ?? false) == true) {
+      return {'success': true, 'message': data['message'] ?? 'تم تغيير كلمة السر بنجاح'};
+    }
+    return {
+      'success': false,
+      'message': data is Map
+          ? (data['message'] ?? 'فشل تغيير كلمة السر')
+          : _extractErrorMessage(data, response.statusCode),
+    };
+  } on DioException catch (e) {
+    return _handleDioError(e);
+  } catch (e) {
+    return {'success': false, 'message': 'حدث خطأ: ${e.toString()}'};
+  }
+}
   // Dio instance
   static final Dio _dio = Dio(
     BaseOptions(
@@ -188,120 +263,122 @@ class NurseApiService {
   /// ============================================
   /// 2. Register Nurse
   /// ============================================
-  static Future<Map<String, dynamic>> registerNurse({
-    required String fName,
-    required String mName,
-    required String lName,
-    required String ssn,
-    required String userName,
-    required String email,
-    required int    gender,
-    File?           profileImage,
-    required String birthDate,
-    required int    governorate,
-    required String city,
-    required String addressInDetails,
-    required String phone,
-    required String experence,
-    required String degree,
-    File?           certificationImage,
-    File?           credentialsImage,
-    required double pricePerDay,
-    required String password,
-    required String confirmPassword,
-  }) async {
-    try {
-      print('🔵 محاولة تسجيل ممرض/ممرضة جديد...');
+ static Future<Map<String, dynamic>> registerNurse({
+  required String fName,
+  required String mName,
+  required String lName,
+  required String ssn,
+  required String userName,
+  required String email,
+  required String gender,          // ✅ بقت String: 'male' / 'female'
+  File?           profileImage,
+  required String birthDate,       // ✅ صيغة d-M-yyyy زي مثال الـ API: 12-1-2004
+  required String governorate,     // ✅ بقت String: مثلاً 'KafrElSheikh'
+  required String city,
+  required String addressInDetails,
+  required String phone,
+  required String experence,
+  required String degree,
+  File?           certificationImage,
+  File?           credentialsImage,
+  required double pricePerHours,   // ✅ اتغير اسمه من pricePerDay
+  required String password,
+  required String confirmPassword,
+  String?         workAt,          // ✅ اختياري
+  required String nurseSpecialty,  // ✅ جديد ومطلوب
+}) async {
+  try {
+    print('🔵 محاولة تسجيل ممرض/ممرضة جديد...');
 
-      final formData = FormData.fromMap({
-        'NurseDTO.FName':           fName,
-        'NurseDTO.MName':           mName,
-        'NurseDTO.LName':           lName,
-        'NurseDTO.SSN':             ssn,
-        'NurseDTO.UserName':        userName,
-        'NurseDTO.Email':           email,
-        'NurseDTO.Gender':          gender.toString(),
-        'NurseDTO.BirthDate':       birthDate,
-        'NurseDTO.Governorate':     governorate.toString(),
-        'NurseDTO.City':            city,
-        'NurseDTO.AddressInDetails':addressInDetails,
-        'NurseDTO.Phone':           phone,
-        'NurseDTO.Experence':       experence,
-        'NurseDTO.Degree':          degree,
-        'NurseDTO.PricePerDay':     pricePerDay,
-        'NurseDTO.Password':        password,
-        'NurseDTO.ConfirmPassword': confirmPassword,
-      });
+    final formData = FormData.fromMap({
+      'NurseDTO.FName':           fName,
+      'NurseDTO.MName':           mName,
+      'NurseDTO.LName':           lName,
+      'NurseDTO.SSN':             ssn,
+      'NurseDTO.UserName':        userName,
+      'NurseDTO.Email':           email,
+      'NurseDTO.Gender':          gender,
+      'NurseDTO.BirthDate':       birthDate,
+      'NurseDTO.Governorate':     governorate,
+      'NurseDTO.City':            city,
+      'NurseDTO.AddressInDetails':addressInDetails,
+      'NurseDTO.Phone':           phone,
+      'NurseDTO.Experence':       experence,
+      'NurseDTO.Degree':          degree,
+      'NurseDTO.PricePerHours':   pricePerHours,
+      'NurseDTO.Password':        password,
+      'NurseDTO.ConfirmPassword': confirmPassword,
+      'NurseDTO.NurseSpecialty':  nurseSpecialty,
+      if (workAt != null && workAt.isNotEmpty) 'NurseDTO.WorkAt': workAt,
+    });
 
-      if (profileImage != null) {
-        formData.files.add(MapEntry(
-          'NurseDTO.Img',
-          await MultipartFile.fromFile(profileImage.path,
-              filename: profileImage.path.split('/').last),
-        ));
-      }
-      if (certificationImage != null) {
-        formData.files.add(MapEntry(
-          'NurseDTO.CertificationImg',
-          await MultipartFile.fromFile(certificationImage.path,
-              filename: certificationImage.path.split('/').last),
-        ));
-      }
-      if (credentialsImage != null) {
-        formData.files.add(MapEntry(
-          'NurseDTO.CrediateImg',
-          await MultipartFile.fromFile(credentialsImage.path,
-              filename: credentialsImage.path.split('/').last),
-        ));
-      }
-
-      final response = await _dio.post(
-        registerNurseEndpoint,
-        data: formData,
-        options: Options(
-          headers:        {'Accept': '*/*'},
-          validateStatus: (s) => s != null && s < 600,
-          receiveTimeout: const Duration(seconds: 60),
-          sendTimeout:    const Duration(seconds: 60),
-        ),
-      );
-
-      print('📥 Register Status: ${response.statusCode}');
-      print('📥 Register Data:   ${response.data}');
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final responseData = response.data;
-
-        if (responseData is Map) {
-          final isSuccess = responseData['iSucsses'] ??
-              responseData['isSuccess']               ??
-              responseData['success']                 ??
-              responseData['IsSuccess'];
-          if (isSuccess == false) {
-            return {
-              'success': false,
-              'message': _extractErrorMessage(responseData, response.statusCode),
-            };
-          }
-        }
-
-        return {
-          'success': true,
-          'data':    response.data,
-          'message': 'تم إنشاء حساب الممرض/الممرضة بنجاح',
-        };
-      }
-
-      return {
-        'success': false,
-        'message': _extractErrorMessage(response.data, response.statusCode),
-      };
-    } on DioException catch (e) {
-      return _handleDioError(e);
-    } catch (e) {
-      return {'success': false, 'message': 'حدث خطأ غير متوقع: ${e.toString()}'};
+    if (profileImage != null) {
+      formData.files.add(MapEntry(
+        'NurseDTO.Img',
+        await MultipartFile.fromFile(profileImage.path,
+            filename: profileImage.path.split('/').last),
+      ));
     }
+    if (certificationImage != null) {
+      formData.files.add(MapEntry(
+        'NurseDTO.CertificationImg',
+        await MultipartFile.fromFile(certificationImage.path,
+            filename: certificationImage.path.split('/').last),
+      ));
+    }
+    if (credentialsImage != null) {
+      formData.files.add(MapEntry(
+        'NurseDTO.CrediateImg',
+        await MultipartFile.fromFile(credentialsImage.path,
+            filename: credentialsImage.path.split('/').last),
+      ));
+    }
+
+    final response = await _dio.post(
+      registerNurseEndpoint,
+      data: formData,
+      options: Options(
+        headers:        {'Accept': '*/*'},
+        validateStatus: (s) => s != null && s < 600,
+        receiveTimeout: const Duration(seconds: 60),
+        sendTimeout:    const Duration(seconds: 60),
+      ),
+    );
+
+    print('📥 Register Status: ${response.statusCode}');
+    print('📥 Register Data:   ${response.data}');
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      final responseData = response.data;
+      if (responseData is Map) {
+        final isSuccess = responseData['iSucsses'] ??
+            responseData['isSuccess'] ??
+            responseData['success'] ??
+            responseData['IsSuccess'];
+        if (isSuccess == false) {
+          return {
+            'success': false,
+            'message': _extractErrorMessage(responseData, response.statusCode),
+          };
+        }
+      }
+      return {
+  'success': true,
+  'data': response.data['data'], // ✅ يرجع الـ UserId فقط
+  'message': response.data['message'] ?? 'تم إنشاء حساب الممرض/الممرضة بنجاح',
+};
+    }
+
+    return {
+      'success': false,
+      'message': _extractErrorMessage(response.data, response.statusCode),
+    };
+  } on DioException catch (e) {
+    return _handleDioError(e);
+  } catch (e) {
+    return {'success': false, 'message': 'حدث خطأ غير متوقع: ${e.toString()}'};
   }
+}
 
   /// ============================================
   /// 3. Send Confirmation Email Type (OTP or Link)
@@ -356,43 +433,60 @@ class NurseApiService {
   /// ============================================
   /// 4. Verify OTP
   /// ============================================
-  static Future<Map<String, dynamic>> verifyOtp({
-    required String userId,
-    required String otp,
-  }) async {
-    try {
-      print('🔵 [Nurse] التحقق بالـ OTP | userId: $userId | otp: $otp');
+static Future<Map<String, dynamic>> verifyOtp({
+  required String userId,
+  required String otp,
+}) async {
+  try {
+    print('🔵 [Nurse] التحقق بالـ OTP | userId: $userId | otp: $otp');
 
-      final response = await _dio.post(
-        verifyOtpEndpoint,
-        queryParameters: {
-          'UserId': userId,
-          'Otp':    otp,
-        },
-        options: Options(
-          headers:        {'Accept': 'application/json'},
-          validateStatus: (s) => s != null && s < 600,
-        ),
-      );
+    final response = await _dio.post(
+      verifyOtpEndpoint,
+      queryParameters: {
+        'UserId': userId,
+        'Otp': otp,
+      },
+      options: Options(
+        headers: {'Accept': 'application/json'},
+        validateStatus: (s) => s != null && s < 600,
+      ),
+    );
 
-      print('✅ Verify OTP Status: ${response.statusCode}');
-      print('✅ Verify OTP Data:   ${response.data}');
+    print('✅ Verify OTP Status: ${response.statusCode}');
+    print('✅ Verify OTP Data:   ${response.data}');
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return {'success': true, 'message': 'تم التحقق بنجاح! مرحباً بك'};
-      }
-
+    if (response.statusCode == 200 || response.statusCode == 201) {
       final data = response.data;
-      String msg = 'رمز غير صحيح';
-      if (data is Map)         msg = data['message'] ?? data['title'] ?? msg;
-      else if (data is String && data.isNotEmpty) msg = data;
-      return {'success': false, 'message': msg};
-    } on DioException catch (e) {
-      return _handleDioError(e);
-    } catch (e) {
-      return {'success': false, 'message': 'خطأ: ${e.toString()}'};
+      if (data is Map) {
+        final isSuccess = data['iSucsses'] ?? data['isSuccess'] ?? true;
+        if (isSuccess == false) {
+          return {
+            'success': false,
+            'message': data['message'] ?? 'رمز غير صحيح',
+          };
+        }
+        return {
+          'success': true,
+          'message': data['message'] ?? 'تم التحقق بنجاح! مرحباً بك',
+        };
+      }
+      return {'success': true, 'message': 'تم التحقق بنجاح! مرحباً بك'};
     }
+
+    final data = response.data;
+    String msg = 'رمز غير صحيح';
+    if (data is Map) {
+      msg = data['message'] ?? data['title'] ?? msg;
+    } else if (data is String && data.isNotEmpty) {
+      msg = data;
+    }
+    return {'success': false, 'message': msg};
+  } on DioException catch (e) {
+    return _handleDioError(e);
+  } catch (e) {
+    return {'success': false, 'message': 'خطأ: ${e.toString()}'};
   }
+} 
 
   /// ============================================
   /// 5. Verify Email via Link
@@ -649,4 +743,37 @@ class NurseApiService {
     }
     return {'success': false, 'message': 'لا يوجد اتصال بالإنترنت'};
   }
+// ─── Remember Me ───────────────────────────────────────
+static const String _keyRememberMe    = 'nurse_remember_me';
+static const String _keySavedEmail    = 'nurse_saved_email';
+static const String _keySavedPassword = 'nurse_saved_password';
+
+static Future<void> saveCredentials({
+  required String email,
+  required String password,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool(_keyRememberMe, true);
+  await prefs.setString(_keySavedEmail, email);
+  await prefs.setString(_keySavedPassword, password);
 }
+
+static Future<void> clearCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(_keyRememberMe);
+  await prefs.remove(_keySavedEmail);
+  await prefs.remove(_keySavedPassword);
+}
+
+static Future<Map<String, String?>> getSavedCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  final rememberMe = prefs.getBool(_keyRememberMe) ?? false;
+  if (!rememberMe) return {'email': null, 'password': null};
+  return {
+    'email':    prefs.getString(_keySavedEmail),
+    'password': prefs.getString(_keySavedPassword),
+  };
+}
+
+}
+//دي خاصة بصفحة اللوجن والريجستر 

@@ -173,7 +173,7 @@ class _ConfirmedDoctorsList extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// قائمة كل الأطباء — حظر / رفع حظر / حذف
+// قائمة كل الأطباء — حظر / رفع حظر
 // ─────────────────────────────────────────────────────────────────────────────
 class _AllDoctorsList extends StatelessWidget {
   final List<DoctorModel> doctors;
@@ -193,7 +193,6 @@ class _AllDoctorsList extends StatelessWidget {
         badge:      d.isBanned ? 'محظور' : null,
         badgeColor: d.isBanned ? kRed : kPurple,
         actions: [
-          // ── لو محظور: اعرض زرار رفع الحظر ──
           if (d.isBanned)
             ActionButton(
               label: 'رفع الحظر',
@@ -213,7 +212,6 @@ class _AllDoctorsList extends StatelessWidget {
                 },
               ),
             )
-          // ── لو مش محظور: اعرض زرار الحظر ──
           else
             ActionButton(
               label: 'حظر',
@@ -233,7 +231,6 @@ class _AllDoctorsList extends StatelessWidget {
                 },
               ),
             ),
-          // ── زرار التفاصيل دايماً ظاهر ──
           ActionButton(
             label: 'تفاصيل',
             color: kBlue,

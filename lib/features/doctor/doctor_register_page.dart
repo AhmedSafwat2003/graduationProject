@@ -8,6 +8,7 @@ import 'package:graduation_project/features/doctor/email_verification_page.dart'
 import 'package:graduation_project/features/patient/BodyPatient/Doctor/medix_api_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart'; // ✅ أضف geolocator في pubspec.yaml
 
 class DoctorRegisterPage extends StatefulWidget {
   const DoctorRegisterPage({super.key});
@@ -31,6 +32,7 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
   final _phoneController           = TextEditingController();
   final _experienceController      = TextEditingController();
   final _degreeController          = TextEditingController();
+  final _priceController           = TextEditingController();
   final _passwordController        = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -51,6 +53,12 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
   bool _isLoading                = false;
   bool _isLoadingSpecializations = false;
 
+  // ✅ الموقع الجغرافي
+  double? _latitude;
+  double? _longitude;
+  bool    _isLoadingLocation = false;
+  String  _locationStatus    = 'لم يتم تحديد الموقع بعد';
+
   List<SpecializationModel> _specializations = [];
 
   final ImagePicker _picker = ImagePicker();
@@ -62,6 +70,7 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
   void initState() {
     super.initState();
     _loadSpecializations();
+    _getCurrentLocation(); // ✅ جلب الموقع تلقائياً عند فتح الصفحة
   }
 
   @override
@@ -76,9 +85,75 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
     _phoneController.dispose();
     _experienceController.dispose();
     _degreeController.dispose();
+    _priceController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  // ✅ دالة تحديد الموقع الجغرافي
+  Future<void> _getCurrentLocation() async {
+    setState(() {
+      _isLoadingLocation = true;
+      _locationStatus    = 'جاري تحديد الموقع...';
+    });
+
+    try {
+      // تحقق من تفعيل خدمة الموقع
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        setState(() {
+          _locationStatus    = 'خدمة الموقع غير مفعلة. يرجى تفعيلها.';
+          _isLoadingLocation = false;
+        });
+        return;
+      }
+
+      // تحقق من الصلاحيات
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          setState(() {
+            _locationStatus    = 'تم رفض صلاحية الموقع';
+            _isLoadingLocation = false;
+          });
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        setState(() {
+          _locationStatus    = 'صلاحية الموقع محظورة نهائياً. يرجى التفعيل من الإعدادات.';
+          _isLoadingLocation = false;
+        });
+        return;
+      }
+
+      // جلب الموقع
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 10),
+      );
+
+      if (mounted) {
+        setState(() {
+          _latitude          = position.latitude;
+          _longitude         = position.longitude;
+          _locationStatus    = '✅ تم تحديد الموقع بنجاح';
+          _isLoadingLocation = false;
+        });
+        print('📍 Location: $_latitude, $_longitude');
+      }
+    } catch (e) {
+      print('❌ Location error: $e');
+      if (mounted) {
+        setState(() {
+          _locationStatus    = 'فشل تحديد الموقع. تأكد من تفعيل GPS.';
+          _isLoadingLocation = false;
+        });
+      }
+    }
   }
 
   Future<void> _loadSpecializations() async {
@@ -127,9 +202,6 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
     if (picked != null) setState(() => _selectedBirthDate = picked);
   }
 
-  // ══════════════════════════════════════════════════════════
-  // ✅ FIXED REGISTER
-  // ══════════════════════════════════════════════════════════
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedGender == null)           { _showError('يرجى اختيار الجنس');         return; }
@@ -138,9 +210,18 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
     if (_selectedBirthDate == null)        { _showError('يرجى اختيار تاريخ الميلاد'); return; }
     if (_selectedSpecializationId == null) { _showError('يرجى اختيار التخصص');        return; }
 
+    // ✅ تحذير بدون إيقاف التسجيل لو الموقع مش متاح
+    if (_latitude == null || _longitude == null) {
+      final proceed = await _showLocationWarningDialog();
+      if (!proceed) return;
+    }
+
     final govNumStr = GovernorateCities.getNumericKey(_selectedGovernorate!);
     final govInt    = int.tryParse(govNumStr) ?? 0;
     if (govInt == 0) { _showError('المحافظة المختارة غير صحيحة'); return; }
+
+    final price = double.tryParse(_priceController.text.trim());
+    if (price == null) { _showError('سعر الكشف غير صحيح'); return; }
 
     setState(() => _isLoading = true);
 
@@ -154,6 +235,8 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
       print('  birthDate: $birthDate');
       print('  governorate: $govInt');
       print('  specializationId: $_selectedSpecializationId');
+      print('  price: $price');
+      print('  latitude: $_latitude  longitude: $_longitude');
 
       final result = await DoctorApiService.registerDoctor(
         fName:              _fNameController.text.trim(),
@@ -174,8 +257,11 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
         certificationImage: _certificationImage,
         credentialsImage:   _credentialsImage,
         specializationId:   _selectedSpecializationId!,
+        price:              price,
         password:           _passwordController.text,
         confirmPassword:    _confirmPasswordController.text,
+        latitude:           _latitude,   // ✅
+        longitude:          _longitude,  // ✅
       );
 
       print('📥 Register result: $result');
@@ -183,7 +269,6 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
       if (!mounted) return;
 
       if (result['success'] == true) {
-        // ✅ استخراج userId من الـ response
         final responseData = result['data'];
         String? userId;
 
@@ -194,19 +279,20 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
               ?? responseData['Id']?.toString()
               ?? responseData['obj']?.toString()
               ?? responseData['data']?.toString();
+        } else if (responseData is String && responseData.isNotEmpty) {
+          // ✅ الـ API يرجع userId مباشرة كـ String في حقل data
+          userId = responseData;
         }
 
         print('✅ Registration success! userId: $userId');
 
         if (userId == null || userId.isEmpty) {
-          // لو الـ API مش بيرجع userId
           _showSuccess('تم إنشاء الحساب بنجاح! تحقق من بريدك الإلكتروني لتفعيل الحساب.');
           await Future.delayed(const Duration(seconds: 2));
           if (mounted) Navigator.pop(context);
           return;
         }
 
-        // ✅ لو رجع userId — انتقل لصفحة التحقق
         _showSuccess('تم إنشاء الحساب! يرجى تأكيد بريدك الإلكتروني');
         await Future.delayed(const Duration(milliseconds: 700));
 
@@ -222,7 +308,6 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
           );
         }
       } else {
-        // ✅ عرض الرسالة الحقيقية من الـ API
         final errorMsg = result['message'] ?? 'حدث خطأ في التسجيل';
         print('❌ Registration failed: $errorMsg');
         _showError(errorMsg);
@@ -233,6 +318,32 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  // ✅ Dialog تحذير لو الموقع مش متاح
+  Future<bool> _showLocationWarningDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تحذير: الموقع غير محدد', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        content: Text(
+          'لم يتم تحديد موقعك الجغرافي. بدون الموقع لن يظهر عيادتك في نتائج البحث القريبة للمرضى.\n\nهل تريد المتابعة بدون موقع؟',
+          style: GoogleFonts.cairo(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('لا، حدد الموقع', style: GoogleFonts.cairo(color: _primary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+            child: Text('متابعة بدون موقع', style: GoogleFonts.cairo(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
   }
 
   void _showError(String msg) {
@@ -253,9 +364,6 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
     ));
   }
 
-  // ══════════════════════════════════════════════════════════
-  // BUILD
-  // ══════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -310,6 +418,75 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
                 ),
               ),
               const SizedBox(height: 25),
+
+              // ✅ قسم تحديد الموقع
+              _label('الموقع الجغرافي للعيادة'),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 15),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: _latitude != null
+                        ? Colors.green.shade50
+                        : Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _latitude != null
+                          ? Colors.green.shade300
+                          : Colors.orange.shade300,
+                    ),
+                  ),
+                  child: Row(children: [
+                    Icon(
+                      _latitude != null ? Icons.location_on : Icons.location_off,
+                      color: _latitude != null ? Colors.green : Colors.orange,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _locationStatus,
+                            style: GoogleFonts.cairo(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: _latitude != null
+                                  ? Colors.green.shade700
+                                  : Colors.orange.shade700,
+                            ),
+                          ),
+                          if (_latitude != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'خط العرض: ${_latitude!.toStringAsFixed(6)}\nخط الطول: ${_longitude!.toStringAsFixed(6)}',
+                              style: GoogleFonts.cairo(
+                                  fontSize: 12, color: Colors.grey.shade600),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _isLoadingLocation
+                        ? const SizedBox(
+                            width: 24, height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : TextButton.icon(
+                            onPressed: _getCurrentLocation,
+                            icon: const Icon(Icons.refresh, size: 18),
+                            label: Text(
+                              _latitude != null ? 'تحديث' : 'تحديد',
+                              style: GoogleFonts.cairo(fontSize: 13),
+                            ),
+                            style: TextButton.styleFrom(foregroundColor: _primary),
+                          ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 15),
 
               // الاسم الأول
               _label('الاسم الأول  (بالعربية)'),
@@ -553,6 +730,24 @@ class _DoctorRegisterPageState extends State<DoctorRegisterPage> {
               _inputField(
                 controller: _degreeController, hint: 'بكالوريوس طب وجراحة',
                 validator:  (v) => v!.isEmpty ? 'الدرجة العلمية مطلوبة' : null,
+              ),
+
+              const SizedBox(height: 15),
+              _label('سعر الكشف (بالجنيه)'),
+              const SizedBox(height: 10),
+              _inputField(
+                controller: _priceController, hint: '300',
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'سعر الكشف مطلوب';
+                  final parsed = double.tryParse(v.trim());
+                  if (parsed == null) return 'يرجى إدخال رقم صحيح';
+                  if (parsed <= 0)    return 'يجب أن يكون السعر أكبر من صفر';
+                  return null;
+                },
               ),
 
               const SizedBox(height: 15),

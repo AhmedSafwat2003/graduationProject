@@ -15,13 +15,11 @@ class DoctorApiService {
   static const String specializationsEndpoint = '/api/Registeration/GetAllSpecialization';
   static const String searchDoctorsEndpoint = '/api/Patient/GetDoctorsBySearch';
 
-  // ✅ Email Verification Endpoints
+  // ✅ Email Verification Endpoints (OTP only)
   static const String confirmationEmailTypeEndpoint =
       '/api/Registeration/ConfirmationEmailType';
-  static const String verifyEmailEndpoint =
-      '/api/Registeration/VerifyEmail';
   static const String verifyOtpEndpoint =
-      '/api/Registeration/VerifyOTP';
+      '/api/Registeration/VerifyEmailOTP'; // ✅ الـ endpoint الصحيح
 
   static final Dio _dio = Dio(
     BaseOptions(
@@ -203,7 +201,7 @@ class DoctorApiService {
   }
 
   // ============================================
-  // ✅ FIXED: Register Doctor - تعديل شامل
+  // Register Doctor
   // ============================================
   static Future<Map<String, dynamic>> registerDoctor({
     required String fName,
@@ -224,31 +222,15 @@ class DoctorApiService {
     File? certificationImage,
     File? credentialsImage,
     required String specializationId,
+    required double price,
     required String password,
     required String confirmPassword,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       print('🔵 Register Doctor Started');
-      print('  fName: $fName');
-      print('  mName: $mName');
-      print('  lName: $lName');
-      print('  ssn: $ssn');
-      print('  userName: $userName');
-      print('  email: $email');
-      print('  gender: $gender');
-      print('  birthDate: $birthDate');
-      print('  governorate: $governorate');
-      print('  city: $city');
-      print('  addressInDetails: $addressInDetails');
-      print('  phone: $phone');
-      print('  experence: $experence');
-      print('  degree: $degree');
-      print('  specializationId: $specializationId');
-      print('  hasProfileImage: ${profileImage != null}');
-      print('  hasCertificationImage: ${certificationImage != null}');
-      print('  hasCredentialsImage: ${credentialsImage != null}');
 
-      // ✅ التحقق من وجود الصور قبل رفعها
       if (profileImage != null && !await profileImage.exists()) {
         return {'success': false, 'message': 'الصورة الشخصية غير موجودة'};
       }
@@ -259,7 +241,6 @@ class DoctorApiService {
         return {'success': false, 'message': 'صورة الترخيص غير موجودة'};
       }
 
-      // ✅ بناء الـ FormData بشكل صحيح
       final Map<String, dynamic> fields = {
         'Doctor.FName': fName,
         'Doctor.MName': mName,
@@ -276,20 +257,21 @@ class DoctorApiService {
         'Doctor.Experence': experence,
         'Doctor.Degree': degree,
         'Doctor.SpecializationId': specializationId,
+        'Doctor.Price': price,
         'Doctor.Password': password,
         'Doctor.ConfirmPassword': confirmPassword,
+        'Doctor.Latitude': latitude,
+        'Doctor.Longitude': longitude,
       };
 
       final formData = FormData.fromMap(fields);
 
-      // ✅ إضافة الصور
       if (profileImage != null) {
         final fileName = profileImage.path.split('/').last;
         formData.files.add(MapEntry(
           'Doctor.Img',
           await MultipartFile.fromFile(profileImage.path, filename: fileName),
         ));
-        print('  📸 Profile image added: $fileName');
       }
 
       if (certificationImage != null) {
@@ -299,7 +281,6 @@ class DoctorApiService {
           await MultipartFile.fromFile(certificationImage.path,
               filename: fileName),
         ));
-        print('  📸 Certification image added: $fileName');
       }
 
       if (credentialsImage != null) {
@@ -309,16 +290,12 @@ class DoctorApiService {
           await MultipartFile.fromFile(credentialsImage.path,
               filename: fileName),
         ));
-        print('  📸 Credentials image added: $fileName');
       }
-
-      print('🚀 Sending registration request...');
 
       final response = await _dio.post(
         registerDoctorEndpoint,
         data: formData,
         options: Options(
-          // ✅ لا تضع Content-Type يدوياً مع FormData — Dio بيتولاه تلقائياً
           headers: {'Accept': '*/*'},
           validateStatus: (s) => s != null && s < 600,
           receiveTimeout: const Duration(seconds: 60),
@@ -328,39 +305,32 @@ class DoctorApiService {
 
       print('📥 Register Response Status: ${response.statusCode}');
       print('📥 Register Response Data: ${response.data}');
-      print('📥 Register Response Headers: ${response.headers}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final responseData = response.data;
 
-        // ✅ التحقق من نجاح العملية في الـ response body
         if (responseData is Map) {
           final isSuccess = responseData['iSucsses'] ??
               responseData['isSuccess'] ??
               responseData['success'] ??
               responseData['IsSuccess'];
 
-          // لو الـ API صراحةً بيقول فشل
           if (isSuccess == false) {
             final msg = _extractErrorMessage(responseData, response.statusCode);
-            print('❌ API returned success=false: $msg');
             return {'success': false, 'message': msg};
           }
 
           final message = responseData['message']?.toString() ??
               responseData['Message']?.toString();
 
-          // ✅ لو الرسالة تحتوي على "not Created" أو ما شابه
           if (message != null &&
               (message.toLowerCase().contains('not created') ||
                   message.toLowerCase().contains('failed') ||
                   message.toLowerCase().contains('error'))) {
-            print('❌ API message indicates failure: $message');
             return {'success': false, 'message': message};
           }
         }
 
-        // ✅ 200/201 مع response body يدل على نجاح
         return {
           'success': true,
           'data': responseData,
@@ -368,32 +338,24 @@ class DoctorApiService {
         };
       }
 
-      // ✅ أي status code غير 200/201
       final errorMsg = _extractErrorMessage(response.data, response.statusCode);
-      print('❌ Registration failed with status ${response.statusCode}: $errorMsg');
       return {'success': false, 'message': errorMsg};
     } on DioException catch (e) {
-      print('❌ DioException in registerDoctor: ${e.message}');
-      print('❌ DioException response: ${e.response?.data}');
       return _handleDioError(e);
     } catch (e) {
-      print('❌ Exception in registerDoctor: $e');
       return {'success': false, 'message': 'خطأ: ${e.toString()}'};
     }
   }
 
   // ============================================
-  // ✅ FIXED: استخراج رسالة الخطأ من أي شكل للـ response
+  // استخراج رسالة الخطأ
   // ============================================
   static String _extractErrorMessage(dynamic data, int? statusCode) {
     if (data == null) return 'حدث خطأ (كود: $statusCode)';
 
-    if (data is String && data.isNotEmpty) {
-      return data;
-    }
+    if (data is String && data.isNotEmpty) return data;
 
     if (data is Map) {
-      // جرب كل المفاتيح الممكنة للرسالة
       final msgKeys = ['message', 'Message', 'title', 'Title', 'error', 'Error', 'detail'];
       for (final key in msgKeys) {
         if (data[key] != null && data[key].toString().isNotEmpty) {
@@ -401,7 +363,6 @@ class DoctorApiService {
         }
       }
 
-      // الـ errors object
       if (data['errors'] != null) {
         if (data['errors'] is Map) {
           final msgs = <String>[];
@@ -420,7 +381,6 @@ class DoctorApiService {
         }
       }
 
-      // لو فيه obj أو data فيها رسالة
       if (data['obj'] is Map) {
         return _extractErrorMessage(data['obj'], statusCode);
       }
@@ -430,14 +390,17 @@ class DoctorApiService {
   }
 
   // ============================================
-  // ✅ Send Confirmation Email Type (OTP or Link)
+  // ✅ Send Confirmation Email Type (OTP only)
+  // POST /api/Registeration/ConfirmationEmailType
+  // Query: TypeDTO.UserId, TypeDTO.Type = "otp"
+  // Response: { "iSucsses": true, "message": "...", "obj": null, "data": null, "errors": [] }
   // ============================================
   static Future<Map<String, dynamic>> sendConfirmationEmailType({
     required String userId,
-    required String type,
+    required String type, // دايماً "otp"
   }) async {
     try {
-      print('🔵 إرسال طريقة التحقق: $type | userId: $userId');
+      print('🔵 إرسال رمز OTP | userId: $userId');
 
       final response = await _dio.post(
         confirmationEmailTypeEndpoint,
@@ -459,13 +422,13 @@ class DoctorApiService {
         if (data is Map) {
           final isSuccess = data['iSucsses'] ?? data['isSuccess'] ?? true;
           return {
-            'success': isSuccess,
-            'message': data['message'] ??
-                (isSuccess ? 'تم الإرسال بنجاح' : 'فشل الإرسال'),
+            'success': isSuccess == true,
+            'message': data['message']?.toString() ??
+                (isSuccess == true ? 'تم إرسال الرمز بنجاح' : 'فشل إرسال الرمز'),
             'data': data,
           };
         }
-        return {'success': true, 'message': 'تم الإرسال بنجاح'};
+        return {'success': true, 'message': 'تم إرسال الرمز بنجاح'};
       }
       return {
         'success': false,
@@ -480,41 +443,10 @@ class DoctorApiService {
   }
 
   // ============================================
-  // ✅ Verify Email via Link Token
-  // ============================================
-  static Future<Map<String, dynamic>> verifyEmail({
-    required String userId,
-    required String token,
-  }) async {
-    try {
-      final response = await _dio.post(
-        verifyEmailEndpoint,
-        queryParameters: {
-          'UserId': userId,
-          'Token': token,
-        },
-        options: Options(
-          headers: {'Accept': 'application/json'},
-          validateStatus: (s) => s != null && s < 600,
-        ),
-      );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return {'success': true, 'message': 'تم التحقق من الإيميل بنجاح'};
-      }
-      return {
-        'success': false,
-        'message': _extractErrorMessage(response.data, response.statusCode)
-      };
-    } on DioException catch (e) {
-      return _handleDioError(e);
-    } catch (e) {
-      return {'success': false, 'message': 'خطأ: ${e.toString()}'};
-    }
-  }
-
-  // ============================================
   // ✅ Verify OTP
+  // POST /api/Registeration/VerifyEmailOTP
+  // Query: UserId, Otp
+  // Response: { "iSucsses": true, "message": "The Email Is Confirmed Succesfully", "obj": null, "data": null, "errors": [] }
   // ============================================
   static Future<Map<String, dynamic>> verifyOtp({
     required String userId,
@@ -539,6 +471,26 @@ class DoctorApiService {
       print('✅ Verify OTP Data: ${response.data}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        // ✅ التحقق من iSucsses في الـ response body
+        if (data is Map) {
+          final isSuccess =
+              data['iSucsses'] ?? data['isSuccess'] ?? data['success'] ?? true;
+          if (isSuccess == false) {
+            return {
+              'success': false,
+              'message': data['message']?.toString() ?? 'فشل التحقق من الرمز',
+            };
+          }
+          return {
+            'success': true,
+            'message': data['message']?.toString() ?? 'تم التحقق بنجاح! مرحباً بك',
+          };
+        }
+        // ✅ بعض الإصدارات قد ترجع نص فقط
+        if (data is String && data.isNotEmpty) {
+          return {'success': true, 'message': data};
+        }
         return {'success': true, 'message': 'تم التحقق بنجاح! مرحباً بك'};
       }
       return {
@@ -703,9 +655,38 @@ class DoctorApiService {
     final token = await getAccessToken();
     return token != null && token.isNotEmpty;
   }
+// ─── Remember Me ───────────────────────────────────────
+static const String _keyRememberMe    = 'doctor_remember_me';
+static const String _keySavedEmail    = 'doctor_saved_email';
+static const String _keySavedPassword = 'doctor_saved_password';
+static Future<void> saveCredentials({
+  required String email,
+  required String password,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool(_keyRememberMe, true);
+  await prefs.setString(_keySavedEmail, email);
+  await prefs.setString(_keySavedPassword, password);
+}
 
+static Future<void> clearCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(_keyRememberMe);
+  await prefs.remove(_keySavedEmail);
+  await prefs.remove(_keySavedPassword);
+}
+
+static Future<Map<String, String?>> getSavedCredentials() async {
+  final prefs = await SharedPreferences.getInstance();
+  final rememberMe = prefs.getBool(_keyRememberMe) ?? false;
+  if (!rememberMe) return {'email': null, 'password': null};
+  return {
+    'email':    prefs.getString(_keySavedEmail),
+    'password': prefs.getString(_keySavedPassword),
+  };
+}
   // ============================================
-  // ✅ FIXED: Error Handling - أشمل وأدق
+  // Error Handling
   // ============================================
   static Map<String, dynamic> _handleDioError(DioException e) {
     print('🔴 DioException type: ${e.type}');
@@ -727,11 +708,8 @@ class DoctorApiService {
     if (e.response != null) {
       final statusCode = e.response?.statusCode;
       final errorData = e.response?.data;
-
-      // ✅ استخدم الدالة الموحدة لاستخراج الرسالة
       String msg = _extractErrorMessage(errorData, statusCode);
 
-      // رسائل خاصة لكل status code
       if (statusCode == 400) {
         return {
           'success': false,

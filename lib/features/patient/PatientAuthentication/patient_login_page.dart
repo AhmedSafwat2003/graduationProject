@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:graduation_project/features/patient/BodyPatient/Doctor/medix_api_service.dart';
 import 'package:graduation_project/features/patient/BottomPages/bottom_navigation_bar_page.dart';
+import 'package:graduation_project/features/patient/PatientAuthentication/login_patient_api_service.dart';
 import 'package:graduation_project/features/patient/PatientAuthentication/patient_register_page.dart';
+ import 'package:graduation_project/features/patient/PatientAuthentication/forget_password_page.dart';
 
 class PatientLoginPage extends StatefulWidget {
   const PatientLoginPage({super.key});
@@ -18,6 +20,7 @@ class _PatientLoginPageState extends State<PatientLoginPage> {
 
   bool _showPass = false;
   bool _loading  = false;
+  bool _rememberMe = false; 
 
   @override
   void dispose() {
@@ -25,6 +28,23 @@ class _PatientLoginPageState extends State<PatientLoginPage> {
     _password.dispose();
     super.dispose();
   }
+
+  @override
+void initState() {
+  super.initState();
+  _loadSavedCredentials(); // ✅ أضف السطر ده
+}
+
+Future<void> _loadSavedCredentials() async {
+  final saved = await LoginPatientApiService.getSavedCredentials();
+  if (saved['email'] != null && saved['password'] != null) {
+    setState(() {
+      _email.text    = saved['email']!;
+      _password.text = saved['password']!;
+      _rememberMe    = true;
+    });
+  }
+}
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
@@ -42,14 +62,20 @@ class _PatientLoginPageState extends State<PatientLoginPage> {
 
       if (result['success'] == true) {
         final role = result['role']?.toString().toLowerCase() ?? '';
-
         // ✅ تحقق إن الحساب مريض فعلاً
         if (role != 'patient') {
           await MedixApiService.logout();
           _snack('هذا الحساب ليس حساب مريض', Colors.red);
           return;
         }
-
+if (_rememberMe) {
+  await LoginPatientApiService.saveCredentials(
+    email:    _email.text.trim(),
+    password: _password.text,
+  );
+} else {
+  await LoginPatientApiService.clearCredentials();
+}
         Navigator.pushReplacement(context,
             MaterialPageRoute(builder: (_) => const BottomNavigationBarPage()));
       } else {
@@ -125,16 +151,51 @@ class _PatientLoginPageState extends State<PatientLoginPage> {
               ),
               const SizedBox(height: 10),
 
-              Padding(
-                padding: const EdgeInsets.only(left: 220),
-                child: InkWell(
-                  onTap: () {},
-                  child: Text('هل نسيت كلمة السر ؟',
-                      style: GoogleFonts.cairo(
-                          fontSize: 17, fontWeight: FontWeight.w600,
-                          color: const Color(0xFF0165FB))),
-                ),
+Padding(
+  padding: const EdgeInsets.symmetric(horizontal: 15),
+  child: Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      // نسيت كلمة السر (يسار)
+      InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ForgetPasswordPage()),
+        ),
+        child: Text(
+          'هل نسيت كلمة السر ؟',
+          style: GoogleFonts.cairo(
+            fontSize: 15, fontWeight: FontWeight.w600,
+            color: const Color(0xFF0165FB),
+          ),
+        ),
+      ),
+      // تذكرني (يمين)
+      Row(
+        children: [
+          Text(
+            'تذكرني',
+            style: GoogleFonts.cairo(
+              fontSize: 14, fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+          ),
+          Transform.scale(
+            scale: 0.9,
+            child: Checkbox(
+              value: _rememberMe,
+              activeColor: const Color(0xFF0165FB),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
               ),
+              onChanged: (v) => setState(() => _rememberMe = v ?? false),
+            ),
+          ),
+        ],
+      ),
+    ],
+  ),
+),
               const SizedBox(height: 25),
 
               _loginBtn(),

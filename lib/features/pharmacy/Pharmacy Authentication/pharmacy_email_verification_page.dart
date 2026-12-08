@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:graduation_project/features/pharmacy/Pharmacy%20Authentication/pharmacy_api_service.dart';
+import 'package:graduation_project/features/pharmacy/Pharmacy%20Authentication/pharmacy_authentication_api_service.dart';
 import 'package:graduation_project/features/pharmacy/Pharmacy%20Authentication/pharmacy_login_page.dart';
 
 class PharmacyEmailVerificationPage extends StatefulWidget {
@@ -75,7 +75,7 @@ class _PharmacyEmailVerificationPageState
   Future<void> _sendConfirmation(String type) async {
     setState(() { _isSending = true; _selectedType = type; });
     try {
-      final result = await PharmacyApiService.sendConfirmationEmailType(
+      final result = await PharmacyAuthenticationApiService.sendConfirmationEmailType(
         userId: widget.userId,
         type:   type,
       );
@@ -104,7 +104,7 @@ class _PharmacyEmailVerificationPageState
     }
     setState(() => _isVerifying = true);
     try {
-      final result = await PharmacyApiService.verifyOtp(
+      final result = await PharmacyAuthenticationApiService.verifyOtp(
         userId: widget.userId,
         otp:    otp,
       );

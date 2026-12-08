@@ -35,6 +35,7 @@ class _PharmaciesTabState extends State<PharmaciesTab>
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _loading = true);
     final r = await Future.wait([
       SuperAdminApi.getAllPharmacies(),
       SuperAdminApi.getPharmaciesByStatus('Pending'),
@@ -90,7 +91,7 @@ class _PharmaciesTabState extends State<PharmaciesTab>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SUB-LISTS
+// قائمة كل الصيدليات — حظر / رفع حظر / حذف
 // ─────────────────────────────────────────────────────────────────────────────
 class _AllPharmaciesList extends StatelessWidget {
   final List<PharmacyModel> pharmacies;
@@ -107,9 +108,53 @@ class _AllPharmaciesList extends StatelessWidget {
         email:      '${p.governorate} - ${p.city}',
         subtitle:   'رخصة: ${p.pharmacyLicense ?? "—"}',
         imageUrl:   p.realImg,
-        badge:      p.status,
-        badgeColor: p.status == 'Approved' ? kGreen : kAmber,
+        badge:      p.isBanned
+            ? 'محظور'
+            : p.status,
+        badgeColor: p.isBanned
+            ? kRed
+            : (p.status == 'Approved' ? kGreen : kAmber),
         actions: [
+          // ── حظر / رفع حظر ──
+          if (p.isBanned)
+            ActionButton(
+              label: 'رفع الحظر',
+              color: kGreen,
+              icon:  Icons.lock_open_rounded,
+              onTap: () => confirmAction(
+                context:   context,
+                title:     'رفع الحظر',
+                message:   'هل تريد رفع الحظر عن هذه الصيدلية؟',
+                label:     'رفع الحظر',
+                color:     kGreen,
+                onConfirm: () async {
+                  final ok = await SuperAdminApi.unBanPharmacy(p.id);
+                  if (!context.mounted) return;
+                  showResult(context, ok, 'تم رفع الحظر', 'فشل رفع الحظر');
+                  if (ok) onRefresh();
+                },
+              ),
+            )
+          else
+            ActionButton(
+              label: 'حظر',
+              color: kAmber,
+              icon:  Icons.block_rounded,
+              onTap: () => confirmAction(
+                context:   context,
+                title:     'حظر الصيدلية',
+                message:   'هل تريد حظر هذه الصيدلية؟ سيتم حذف حسابها ولن تتمكن من الدخول.',
+                label:     'حظر',
+                color:     kAmber,
+                onConfirm: () async {
+                  final ok = await SuperAdminApi.banPharmacy(p.id);
+                  if (!context.mounted) return;
+                  showResult(context, ok, 'تم حظر الصيدلية وحذفها', 'فشل الحظر');
+                  if (ok) onRefresh();
+                },
+              ),
+            ),
+          // ── حذف نهائي ──
           ActionButton(
             label: 'حذف',
             color: kRed,
@@ -122,6 +167,7 @@ class _AllPharmaciesList extends StatelessWidget {
               color:     kRed,
               onConfirm: () async {
                 final ok = await SuperAdminApi.deletePharmacy(p.id);
+                if (!context.mounted) return;
                 showResult(context, ok, 'تم الحذف', 'فشل الحذف');
                 if (ok) onRefresh();
               },
@@ -133,6 +179,9 @@ class _AllPharmaciesList extends StatelessWidget {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// قائمة الصيدليات حسب الحالة — قبول / رفض / تفاصيل
+// ─────────────────────────────────────────────────────────────────────────────
 class _PharmacyStatusList extends StatelessWidget {
   final List<Map>    items;
   final String       status;
@@ -163,8 +212,8 @@ class _PharmacyStatusList extends StatelessWidget {
               color: kGreen,
               icon:  Icons.check_circle_outline_rounded,
               onTap: () async {
-                final ok =
-                    await SuperAdminApi.changeStatus(p['id'], 'Accepted');
+                final ok = await SuperAdminApi.changeStatus(p['id'], 'Accepted');
+                if (!context.mounted) return;
                 showResult(context, ok, 'تمت الموافقة', 'فشل القبول');
                 if (ok) onRefresh();
               },
@@ -174,8 +223,8 @@ class _PharmacyStatusList extends StatelessWidget {
               color: kRed,
               icon:  Icons.cancel_outlined,
               onTap: () async {
-                final ok =
-                    await SuperAdminApi.changeStatus(p['id'], 'Rejected');
+                final ok = await SuperAdminApi.changeStatus(p['id'], 'Rejected');
+                if (!context.mounted) return;
                 showResult(context, ok, 'تم الرفض', 'فشل الرفض');
                 if (ok) onRefresh();
               },

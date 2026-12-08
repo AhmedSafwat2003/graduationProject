@@ -42,29 +42,46 @@ class AppStats {
 
 class DoctorModel {
   final String id, fullName, email, gender, specialization;
-  final int age;
+  final int    age;
   final String? img;
-  final bool isBanned;
-  DoctorModel({required this.id, required this.fullName, required this.email,
-               required this.gender, required this.specialization,
-               required this.age, this.img, this.isBanned = false});
+  final bool   isBanned;
+  DoctorModel({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.gender,
+    required this.specialization,
+    required this.age,
+    this.img,
+    this.isBanned = false,
+  });
   factory DoctorModel.fromJson(Map j) => DoctorModel(
-    id:             j['id']             ?? '',
-    fullName:       j['fullName']       ?? '',
-    email:          j['email']          ?? '',
-    gender:         j['gender']         ?? '',
-    specialization: j['specializationTitle'] ?? j['specialization'] ?? '',
-    age:            j['age']            ?? 0,
+    id:             j['id']                   ?? '',
+    fullName:       j['fullName']             ?? '',
+    email:          j['email']                ?? '',
+    gender:         j['gender']               ?? '',
+    specialization: j['specializationTitle']  ?? j['specialization'] ?? '',
+    age:            j['age']                  ?? 0,
     img:            j['img'],
-    isBanned:       j['isBanned']       ?? false,
+    isBanned:       j['isBanned']             ?? false,
   );
 }
 
+// ── تم إضافة isBanned ──
 class PatientModel {
-  final String id, fullName, email, gender;
+  final String  id, fullName, email, gender;
   final String? img, governorate, city;
-  PatientModel({required this.id, required this.fullName, required this.email,
-                required this.gender, this.img, this.governorate, this.city});
+  final bool    isBanned;
+  PatientModel({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.gender,
+    this.img,
+    this.governorate,
+    this.city,
+    this.isBanned = false,
+  });
   factory PatientModel.fromJson(Map j) => PatientModel(
     id:          j['id']          ?? '',
     fullName:    j['fullName']    ?? '',
@@ -73,15 +90,27 @@ class PatientModel {
     img:         j['img'],
     governorate: j['governorate'],
     city:        j['city'],
+    isBanned:    j['isBanned']    ?? false,
   );
 }
 
+// ── تم إضافة isBanned ──
 class PharmacyModel {
-  final String id, name, governorate, city, status;
+  final String  id, name, governorate, city, status;
   final String? realImg, address, phone, pharmacyLicense;
-  PharmacyModel({required this.id, required this.name, required this.governorate,
-                 required this.city, required this.status,
-                 this.realImg, this.address, this.phone, this.pharmacyLicense});
+  final bool    isBanned;
+  PharmacyModel({
+    required this.id,
+    required this.name,
+    required this.governorate,
+    required this.city,
+    required this.status,
+    this.realImg,
+    this.address,
+    this.phone,
+    this.pharmacyLicense,
+    this.isBanned = false,
+  });
   factory PharmacyModel.fromJson(Map j) => PharmacyModel(
     id:              j['id']              ?? '',
     name:            j['name']            ?? '',
@@ -92,6 +121,37 @@ class PharmacyModel {
     address:         j['address'],
     phone:           j['phone'],
     pharmacyLicense: j['pharmacyLicense'],
+    isBanned:        j['isBanned']        ?? false,
+  );
+}
+
+// ── NurseModel جديدة بالكامل ──
+class NurseModel {
+  final String  id, fullName, email, gender;
+  final int     age;
+  final String? img, governorate, city;
+  final bool    isBanned;
+  NurseModel({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.gender,
+    required this.age,
+    this.img,
+    this.governorate,
+    this.city,
+    this.isBanned = false,
+  });
+  factory NurseModel.fromJson(Map j) => NurseModel(
+    id:          j['id']          ?? '',
+    fullName:    j['fullName']    ?? '',
+    email:       j['email']       ?? '',
+    gender:      j['gender']      ?? '',
+    age:         j['age']         ?? 0,
+    img:         j['img'],
+    governorate: j['governorate'],
+    city:        j['city'],
+    isBanned:    j['isBanned']    ?? false,
   );
 }
 
@@ -114,11 +174,9 @@ class SuperAdminApi {
     ));
   }
 
-  // ── دايماً بتجيب أحدث token من الـ storage ──
   static Future<Options> _opts() async {
     final t = await SuperAdminApiService.getAccessToken();
     if (t == null || t.isEmpty) {
-      // لو مفيش token حاول تعمل refresh
       await SuperAdminApiService.getRefreshToken();
     }
     final freshToken = await SuperAdminApiService.getAccessToken();
@@ -184,7 +242,6 @@ class SuperAdminApi {
     return (r['data'] as List).map((e) => DoctorModel.fromJson(e)).toList();
   }
 
-  /// حظر الطبيب وحذفه — الـ API بيعمل الاتنين مع بعض
   static Future<bool> banDoctor(String id) async {
     final r = await _put(
       '/api/SuperAdmin/Ban&&DeleteDoctor',
@@ -194,7 +251,6 @@ class SuperAdminApi {
     return r['ok'];
   }
 
-  /// حذف الطبيب — نفس endpoint الحظر (الـ backend بيعملهم مع بعض)
   static Future<bool> deleteDoctor(String id) async {
     final r = await _put(
       '/api/SuperAdmin/Ban&&DeleteDoctor',
@@ -204,7 +260,6 @@ class SuperAdminApi {
     return r['ok'];
   }
 
-  /// رفع الحظر عن الطبيب
   static Future<bool> unBanDoctor(String id) async {
     final r = await _put(
       '/api/SuperAdmin/UnBanDoctor',
@@ -223,6 +278,55 @@ class SuperAdminApi {
     return (r['data'] as List).map((e) => PatientModel.fromJson(e)).toList();
   }
 
+  /// حظر المريض وحذفه
+  static Future<bool> banPatient(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/Ban&&DeletePatient',
+      params: {'patientId': id},
+    );
+    debugPrint('banPatient($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
+  /// رفع الحظر عن المريض
+  static Future<bool> unBanPatient(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/UnBanPatient',
+      params: {'patientId': id},
+    );
+    debugPrint('unBanPatient($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // NURSES
+  // ─────────────────────────────────────────────────────────────────────────
+  static Future<List<NurseModel>> getAllNurses() async {
+    final r = await _get('/api/SuperAdmin/GetAllNurses');
+    if (!r['ok']) return [];
+    return (r['data'] as List).map((e) => NurseModel.fromJson(e)).toList();
+  }
+
+  /// حظر الممرض وحذفه
+  static Future<bool> banNurse(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/Ban&&DeleteNurse',
+      params: {'nurseId': id},
+    );
+    debugPrint('banNurse($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
+  /// رفع الحظر عن الممرض
+  static Future<bool> unBanNurse(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/UnBanNurse',
+      params: {'nurseId': id},
+    );
+    debugPrint('unBanNurse($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // PHARMACIES
   // ─────────────────────────────────────────────────────────────────────────
@@ -232,14 +336,37 @@ class SuperAdminApi {
     return (r['data'] as List).map((e) => PharmacyModel.fromJson(e)).toList();
   }
 
+  /// حظر الصيدلية وحذفها
+  static Future<bool> banPharmacy(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/Ban&&DeletePharmacy',
+      params: {'pharmacyId': id},
+    );
+    debugPrint('banPharmacy($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
+  /// رفع الحظر عن الصيدلية
+  static Future<bool> unBanPharmacy(String id) async {
+    final r = await _put(
+      '/api/SuperAdmin/UnBanPharmacy',
+      params: {'pharmacyId': id},
+    );
+    debugPrint('unBanPharmacy($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
+    return r['ok'];
+  }
+
   static Future<bool> deletePharmacy(String id) async {
-    final r = await _delete('/api/SuperAdmin/DeletePharmacy',
-        params: {'pharmacyId': id});
+    final r = await _delete(
+      '/api/SuperAdmin/DeletePharmacy',
+      params: {'pharmacyId': id},
+    );
+    debugPrint('deletePharmacy($id) → ok=${r['ok']} | ${r['msg'] ?? r['data']}');
     return r['ok'];
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // ADMIN-INHERITED (قبول / رفض طلبات الأطباء والممرضات والصيدليات)
+  // ADMIN-INHERITED (قبول / رفض طلبات)
   // ─────────────────────────────────────────────────────────────────────────
   static Future<List<Map>> getPendingDoctors({int page = 1}) async {
     final r = await _get('/api/Admin/GetPendingDoctors',
@@ -295,7 +422,6 @@ class SuperAdminApi {
     return r['ok'] ? r['data'] : null;
   }
 
-  /// قبول / رفض طلب طبيب أو ممرضة أو صيدلية
   static Future<bool> changeStatus(String userId, String status) async {
     final r = await _put(
       '/api/Admin/ChangeStatus',

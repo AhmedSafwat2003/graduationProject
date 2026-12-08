@@ -23,6 +23,7 @@ class _PatientsTabState extends State<PatientsTab> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _loading = true);
     final p = await SuperAdminApi.getAllPatients();
     if (mounted) setState(() { _patients = p; _loading = false; });
   }
@@ -45,24 +46,53 @@ class _PatientsTabState extends State<PatientsTab> {
             email:      p.email,
             subtitle:   '${p.governorate ?? ''} - ${p.city ?? ''}',
             imageUrl:   p.img,
-            badge:      p.gender == 'male' ? 'ذكر' : 'أنثى',
-            badgeColor: p.gender == 'male' ? kBlue : kPurple,
+            badge:      p.isBanned
+                ? 'محظور'
+                : (p.gender == 'male' ? 'ذكر' : 'أنثى'),
+            badgeColor: p.isBanned
+                ? kRed
+                : (p.gender == 'male' ? kBlue : kPurple),
             actions: [
-              ActionButton(
-                label: 'حظر',
-                color: kRed,
-                icon:  Icons.block_rounded,
-                onTap: () => confirmAction(
-                  context:   context,
-                  title:     'حظر المريض',
-                  message:   'هل تريد حظر هذا المريض؟',
-                  label:     'حظر',
-                  color:     kRed,
-                  onConfirm: () async {
-                    showResult(context, false, '', 'غير متاح حالياً');
-                  },
+              // ── لو محظور: اعرض زرار رفع الحظر ──
+              if (p.isBanned)
+                ActionButton(
+                  label: 'رفع الحظر',
+                  color: kGreen,
+                  icon:  Icons.lock_open_rounded,
+                  onTap: () => confirmAction(
+                    context:   context,
+                    title:     'رفع الحظر',
+                    message:   'هل تريد رفع الحظر عن هذا المريض؟',
+                    label:     'رفع الحظر',
+                    color:     kGreen,
+                    onConfirm: () async {
+                      final ok = await SuperAdminApi.unBanPatient(p.id);
+                      if (!context.mounted) return;
+                      showResult(context, ok, 'تم رفع الحظر', 'فشل رفع الحظر');
+                      if (ok) _load();
+                    },
+                  ),
+                )
+              // ── لو مش محظور: اعرض زرار الحظر ──
+              else
+                ActionButton(
+                  label: 'حظر',
+                  color: kRed,
+                  icon:  Icons.block_rounded,
+                  onTap: () => confirmAction(
+                    context:   context,
+                    title:     'حظر المريض',
+                    message:   'هل تريد حظر هذا المريض؟ سيتم حذف حسابه ولن يتمكن من الدخول.',
+                    label:     'حظر',
+                    color:     kRed,
+                    onConfirm: () async {
+                      final ok = await SuperAdminApi.banPatient(p.id);
+                      if (!context.mounted) return;
+                      showResult(context, ok, 'تم حظر المريض وحذفه', 'فشل الحظر');
+                      if (ok) _load();
+                    },
+                  ),
                 ),
-              ),
             ],
           )),
         ],

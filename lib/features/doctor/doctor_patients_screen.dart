@@ -2,6 +2,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:graduation_project/features/doctor/AI%20Part/create_scan_request_sheet.dart';
+import 'package:graduation_project/features/doctor/chat/chat_service.dart';
+import 'package:graduation_project/features/doctor/chat/doctor_chat_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ══════════════════════════════════════════════════════════════════
@@ -71,10 +74,14 @@ class DoctorPatientsScreen extends StatefulWidget {
 
 class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
   static const Color _p = Color(0xFF0165FB);
+  static const Color _green = Color(0xFF4CAF82);
 
   List<PatientModel> _patients  = [];
   bool               _loading   = true;
   String             _search    = '';
+
+  // تتبع أي مريض بيتحمّل المراسلة الخاصة بيه
+  final Set<String> _chattingIds = {};
 
   @override
   void initState() {
@@ -92,7 +99,8 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token') ??
                     prefs.getString('access_token') ??
-                    prefs.getString('doctor_access_token');
+                    prefs.getString('doctor_access_token') ??
+                    prefs.getString('doctor_token');
       if (token == null) { setState(() => _loading = false); return; }
 
       final dio = Dio(BaseOptions(
@@ -136,6 +144,98 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
         p.fullName.toLowerCase().contains(q) ||
         p.city.toLowerCase().contains(q) ||
         p.bloodType.toLowerCase().contains(q)).toList();
+  }
+
+  // ════════════════════════════════════════════════════════════
+  // CREATE SCAN REQUEST  — يفتح Bottom Sheet
+  // ════════════════════════════════════════════════════════════
+
+  Future<void> _openCreateRequest(PatientModel patient) async {
+    final created = await CreateScanRequestSheet.show(
+      context,
+      patientId:   patient.id,
+      patientName: patient.fullName,
+    );
+
+    if (created && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تم إرسال طلب الأشعة لـ ${patient.fullName}',
+            style: GoogleFonts.cairo(color: Colors.white),
+          ),
+          backgroundColor: _green,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════
+  // OPEN CHAT  — ينشئ/يجيب المحادثة وينقل للشاشة
+  // ════════════════════════════════════════════════════════════
+
+  Future<void> _openChat(PatientModel patient) async {
+    setState(() => _chattingIds.add(patient.id));
+    try {
+      final conversationId =
+          await ChatService.createOrGetConversation(patient.id);
+
+      if (!mounted) return;
+
+      if (conversationId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تعذّر فتح المحادثة، حاول مرة أخرى',
+              style: GoogleFonts.cairo(color: Colors.white),
+            ),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+        return;
+      }
+
+      final fakeConversation = ChatConversation(
+        conversationId: conversationId,
+        otherPartyName: patient.fullName,
+        otherPartyImage: null,
+        otherPartyType: 'patient',
+        lastMessage: null,
+        lastMessageTime: null,
+        unreadCount: 0,
+      );
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              ChatMessagesScreen(conversation: fakeConversation),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'حدث خطأ أثناء فتح المحادثة',
+              style: GoogleFonts.cairo(color: Colors.white),
+            ),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _chattingIds.remove(patient.id));
+    }
   }
 
   // ════════════════════════════════════════════════════════════
@@ -352,7 +452,7 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      p.gender == 'Male' ? '👨 ذكر' : '👩 أنثى',
+                      p.gender == 'Male' ? '🧔 ذكر' : '👩 أنثى',
                       style: GoogleFonts.cairo(
                           fontSize: 11, color: Colors.grey[600]),
                     ),
@@ -414,7 +514,72 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
                 _infoRow(Icons.home_outlined, p.address, Colors.grey.shade600),
               ],
             ],
+
+            // ── Actions: مراسلة + طلب أشعة ───────────────
+            const SizedBox(height: 14),
+            Divider(color: Colors.grey.shade100, thickness: 1),
+            const SizedBox(height: 10),
+            Row(children: [
+              // ── زرار مراسلة ──
+              Expanded(
+                child: _chattingIds.contains(p.id)
+                    ? _loadingBtn(_green)
+                    : OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _green,
+                          side: const BorderSide(color: _green, width: 1.5),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded,
+                            size: 16),
+                        label: Text('مراسلة',
+                            style: GoogleFonts.cairo(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold)),
+                        onPressed: () => _openChat(p),
+                      ),
+              ),
+              const SizedBox(width: 10),
+              // ── زرار طلب أشعة ──
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _p,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(Icons.add_chart_rounded, size: 16),
+                  label: Text('طلب أشعة',
+                      style: GoogleFonts.cairo(
+                          fontSize: 13, fontWeight: FontWeight.bold)),
+                  onPressed: () => _openCreateRequest(p),
+                ),
+              ),
+            ]),
           ]),
+        ),
+      );
+
+  /// زرار loading مؤقت ريثما تتحمّل المحادثة
+  Widget _loadingBtn(Color color) => OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color,
+          side: BorderSide(color: color, width: 1.5),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onPressed: null,
+        child: SizedBox(
+          height: 18,
+          width: 18,
+          child: CircularProgressIndicator(
+              strokeWidth: 2, color: color),
         ),
       );
 

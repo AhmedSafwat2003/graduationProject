@@ -3,9 +3,150 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:graduation_project/features/nurse/NurseAuthentication/nurse_api_service.dart';
 import 'package:graduation_project/features/nurse/NurseAuthentication/nurse_email_verification.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:graduation_project/features/nurse/NurseAuthentication/nurse_api_service.dart';
+
+// ── قاموس المحافظات والمدن ───────────────────────────────────────────────────
+const Map<String, List<String>> _governorateCities = {
+  'القاهرة': [
+    'القاهرة', 'مدينة نصر', 'حلوان', 'مصر الجديدة', 'شبرا',
+    'المعادي', 'عين شمس', 'المطرية', 'الزيتون', 'التجمع الخامس',
+    'الرحاب', 'مدينتي', 'القاهرة الجديدة', 'السلام', 'المرج',
+    'بدر', 'الأميرية', 'الوايلي', 'روض الفرج', 'شبرا مصر',
+    'الزاوية الحمراء', 'الخليفة', 'الدرب الأحمر',
+  ],
+  'الجيزة': [
+    'الجيزة', 'الهرم', '6 أكتوبر', 'الشيخ زايد', 'العمرانية',
+    'فيصل', 'بولاق الدكرور', 'الدقي', 'المهندسين', 'الوراق',
+    'كرداسة', 'أبو النمرس', 'الحوامدية', 'البدرشين', 'العياط',
+    'أطفيح', 'الصف', 'المنيب', 'إمبابة', 'أوسيم',
+  ],
+  'الإسكندرية': [
+    'الإسكندرية', 'سيدي جابر', 'المنتزه', 'العجمي', 'محرم بك',
+    'باب شرق', 'العامرية', 'برج العرب', 'المعموره', 'الرمل',
+    'لوران', 'كليوباترا', 'سيدي بشر', 'أبو قير', 'الدخيلة',
+    'الورديان', 'المكس', 'سموحة', 'ميامي', 'سبورتنج',
+  ],
+  'القليوبية': [
+    'بنها', 'قليوب', 'شبرا الخيمة', 'القناطر الخيرية', 'طوخ',
+    'الخانكة', 'كفر شكر', 'الخصوص', 'أبو زعبل', 'قها', 'العبور',
+  ],
+  'البحيرة': [
+    'دمنهور', 'كفر الدوار', 'رشيد', 'إيتاي البارود', 'أبو حمص',
+    'الدلنجات', 'شبراخيت', 'أبو المطامير', 'المحمودية', 'الرحمانية',
+    'حوش عيسى', 'كوم حمادة', 'وادي النطرون', 'النوبارية',
+  ],
+  'الغربية': [
+    'طنطا', 'المحلة الكبرى', 'زفتى', 'السنطة', 'قطور',
+    'بسيون', 'سمنود', 'كفر الزيات', 'الباجور',
+  ],
+  'المنوفية': [
+    'شبين الكوم', 'مينوف', 'أشمون', 'مدينة السادات', 'قويسنا',
+    'بركة السبع', 'تلا', 'الباجور', 'الشهداء', 'سرس الليان',
+  ],
+  'الشرقية': [
+    'الزقازيق', 'العاشر من رمضان', 'بلبيس', 'منيا القمح', 'أبو كبير',
+    'فاقوس', 'ديرب نجم', 'كفر صقر', 'أبو حماد', 'القنايات',
+    'صان الحجر', 'ههيا', 'أولاد صقر',
+  ],
+  'كفر الشيخ': [
+    'كفر الشيخ', 'دسوق', 'فوه', 'بلطيم', 'المطرية', 'سيدي سالم',
+    'الحامول', 'الرياض', 'مطوبس', 'قلين', 'برج البرلس',
+  ],
+  'دمياط': [
+    'دمياط', 'رأس البر', 'فارسكور', 'الزرقا', 'كفر سعد',
+    'عزبة البرج', 'السرو', 'الروضة', 'كفر البطيخ',
+  ],
+  'الدقهلية': [
+    'المنصورة', 'طلخا', 'ميت غمر', 'أجا', 'المنزلة', 'السنبلاوين',
+    'دكرنس', 'بلقاس', 'شربين', 'منية النصر', 'نبروه', 'بني عبيد',
+  ],
+  'الفيوم': [
+    'الفيوم', 'سنورس', 'إطسا', 'يوسف الصديق', 'طامية', 'أبشواي',
+  ],
+  'بني سويف': [
+    'بني سويف', 'ناصر', 'إهناسيا', 'ببا', 'الفشن', 'سمسطا', 'الواسطى',
+  ],
+  'المنيا': [
+    'المنيا', 'ملوي', 'سمالوط', 'بني مزار', 'مغاغة',
+    'أبو قرقاص', 'العدوة', 'دير مواس', 'المنيا الجديدة',
+  ],
+  'أسيوط': [
+    'أسيوط', 'ديروط', 'منفلوط', 'القوصية', 'أبنوب',
+    'أبو تيج', 'الغنايم', 'ساحل سليم', 'البداري', 'صدفا',
+  ],
+  'سوهاج': [
+    'سوهاج', 'أخميم', 'جرجا', 'دار السلام', 'المراغة',
+    'طما', 'طهطا', 'البلينا', 'المنشاه', 'ساقلتة', 'جهينة',
+  ],
+  'قنا': [
+    'قنا', 'نجع حمادي', 'قوص', 'دشنا', 'أبو تشت',
+    'فرشوط', 'الوقف', 'قفط', 'نقادة',
+  ],
+  'أسوان': [
+    'أسوان', 'كوم أمبو', 'إدفو', 'نصر النوبة', 'دراو', 'أبو سمبل',
+  ],
+  'الأقصر': [
+    'الأقصر', 'إسنا', 'أرمنت', 'الطود', 'القرنة', 'البياضية',
+  ],
+  'البحر الأحمر': [
+    'الغردقة', 'سفاجا', 'القصير', 'مرسى علم', 'رأس غارب', 'الشلاتين',
+  ],
+  'جنوب سيناء': [
+    'شرم الشيخ', 'دهب', 'طابا', 'نويبع', 'سانت كاترين',
+    'رأس سدر', 'أبو رديس', 'أبو زنيمة',
+  ],
+  'شمال سيناء': [
+    'العريش', 'رفح', 'بئر العبد', 'الشيخ زويد', 'نخل', 'حسنة',
+  ],
+  'مطروح': [
+    'مرسى مطروح', 'سيوة', 'سيدي براني', 'الضبعة', 'السلوم', 'العلمين',
+  ],
+  'الوادي الجديد': [
+    'الخارجة', 'الداخلة', 'الفرافرة', 'بريس', 'موط',
+  ],
+  'بورسعيد': [
+    'بورسعيد', 'بورفؤاد', 'الزهور', 'الشرق', 'الغرب',
+  ],
+  'السويس': [
+    'السويس', 'الجناين', 'عتاقة', 'الأربعين', 'فيصل', 'عين السخنة',
+  ],
+  'الإسماعيلية': [
+    'الإسماعيلية', 'فايد', 'القنطرة', 'أبو صوير',
+    'التل الكبير', 'القنطرة غرب', 'القصاصين',
+  ],
+};
+
+const Map<String, String> _governorateEnMap = {
+  'القاهرة':       'Cairo',
+  'الإسكندرية':    'Alexandria',
+  'الجيزة':        'Giza',
+  'الإسماعيلية':   'Ismailia',
+  'بورسعيد':       'PortSaid',
+  'السويس':        'Suez',
+  'الدقهلية':      'Dakahlia',
+  'الشرقية':       'Sharqia',
+  'القليوبية':     'Qalyubia',
+  'كفر الشيخ':     'KafrElSheikh',
+  'الغربية':       'Gharbia',
+  'المنوفية':      'Monufia',
+  'البحيرة':       'Beheira',
+  'دمياط':         'Damietta',
+  'الفيوم':        'Fayoum',
+  'بني سويف':      'BeniSuef',
+  'المنيا':        'Minya',
+  'أسيوط':         'Assiut',
+  'سوهاج':         'Sohag',
+  'قنا':           'Qena',
+  'الأقصر':        'Luxor',
+  'أسوان':         'Aswan',
+  'البحر الأحمر':  'RedSea',
+  'الوادي الجديد': 'NewValley',
+  'مطروح':         'Matrouh',
+  'شمال سيناء':    'NorthSinai',
+  'جنوب سيناء':    'SouthSinai',
+};
 
 class NurseRegisterPage extends StatefulWidget {
   const NurseRegisterPage({super.key});
@@ -15,26 +156,32 @@ class NurseRegisterPage extends StatefulWidget {
 }
 
 class _NurseRegisterPageState extends State<NurseRegisterPage> {
+  static const Color _primary = Color(0xFF0165FB);
+
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _fNameController           = TextEditingController();
-  final TextEditingController _mNameController           = TextEditingController();
-  final TextEditingController _lNameController           = TextEditingController();
-  final TextEditingController _ssnController             = TextEditingController();
-  final TextEditingController _userNameController        = TextEditingController();
-  final TextEditingController _emailController           = TextEditingController();
-  final TextEditingController _cityController            = TextEditingController();
-  final TextEditingController _addressController         = TextEditingController();
-  final TextEditingController _phoneController           = TextEditingController();
-  final TextEditingController _experienceController      = TextEditingController();
-  final TextEditingController _degreeController          = TextEditingController();
-  final TextEditingController _pricePerDayController     = TextEditingController();
-  final TextEditingController _passwordController        = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final _fNameController           = TextEditingController();
+  final _mNameController           = TextEditingController();
+  final _lNameController           = TextEditingController();
+  final _ssnController             = TextEditingController();
+  final _userNameController        = TextEditingController();
+  final _emailController           = TextEditingController();
+  final _addressController         = TextEditingController();
+  final _phoneController           = TextEditingController();
+  final _experienceController      = TextEditingController();
+  final _degreeController          = TextEditingController();
+  final _pricePerDayController     = TextEditingController();
+  final _passwordController        = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  final _workAtController          = TextEditingController();
 
   String?   _selectedGender;
   String?   _selectedGovernorate;
+  String?   _selectedCity;
+  List<String> _availableCities = [];
+
   DateTime? _selectedBirthDate;
+  String?   _selectedSpecialty;
 
   File? _profileImage;
   File? _certificationImage;
@@ -54,7 +201,6 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
     _ssnController.dispose();
     _userNameController.dispose();
     _emailController.dispose();
-    _cityController.dispose();
     _addressController.dispose();
     _phoneController.dispose();
     _experienceController.dispose();
@@ -62,15 +208,14 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
     _pricePerDayController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _workAtController.dispose();
     super.dispose();
   }
 
   Future<void> _pickImage(String imageType) async {
     try {
-      final XFile? image = await _picker.pickImage(
-        source:       ImageSource.gallery,
-        imageQuality: 80,
-      );
+      final XFile? image =
+          await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
       if (image != null) {
         setState(() {
           if (imageType == 'profile')       _profileImage       = File(image.path);
@@ -89,162 +234,101 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
       initialDate: DateTime(1990),
       firstDate:   DateTime(1950),
       lastDate:    DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(primary: Color(0xFF0165FB)),
-          ),
-          child: child!,
-        );
-      },
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(primary: _primary)),
+        child: child!,
+      ),
     );
     if (picked != null) setState(() => _selectedBirthDate = picked);
   }
 
-  // ✅ دالة التسجيل مع التوجيه لصفحة التحقق
   Future<void> _register() async {
-    if (_formKey.currentState!.validate()) {
-      if (_selectedGender == null) {
-        _showError('يرجى اختيار الجنس');
-        return;
-      }
-      if (_selectedGovernorate == null) {
-        _showError('يرجى اختيار المحافظة');
-        return;
-      }
-      if (_selectedBirthDate == null) {
-        _showError('يرجى اختيار تاريخ الميلاد');
-        return;
-      }
+    if (!_formKey.currentState!.validate()) return;
 
-      setState(() => _isLoading = true);
-
-      try {
-        final birthDateFormatted =
-            '${_selectedBirthDate!.year}-'
-            '${_selectedBirthDate!.month.toString().padLeft(2, '0')}-'
-            '${_selectedBirthDate!.day.toString().padLeft(2, '0')}';
-
-        final result = await NurseApiService.registerNurse(
-          fName:            _fNameController.text.trim(),
-          mName:            _mNameController.text.trim(),
-          lName:            _lNameController.text.trim(),
-          ssn:              _ssnController.text.trim(),
-          userName:         _userNameController.text.trim(),
-          email:            _emailController.text.trim(),
-          gender:           _selectedGender == 'ذكر' ? 0 : 1,
-          profileImage:     _profileImage,
-          birthDate:        birthDateFormatted,
-          governorate:      _getGovernorateValue(_selectedGovernorate!),
-          city:             _cityController.text.trim(),
-          addressInDetails: _addressController.text.trim(),
-          phone:            _phoneController.text.trim(),
-          experence:        _experienceController.text.trim(),
-          degree:           _degreeController.text.trim(),
-          certificationImage: _certificationImage,
-          credentialsImage: _credentialsImage,
-          pricePerDay:      double.parse(_pricePerDayController.text.trim()),
-          password:         _passwordController.text,
-          confirmPassword:  _confirmPasswordController.text,
-        );
-
-        if (!mounted) return;
-
-        if (result['success'] == true) {
-          // ✅ استخراج userId من الـ response
-          final responseData = result['data'];
-          String? userId;
-
-          if (responseData is Map) {
-            userId = responseData['userId']?.toString()
-                ?? responseData['UserId']?.toString()
-                ?? responseData['id']?.toString()
-                ?? responseData['Id']?.toString()
-                ?? responseData['obj']?.toString()
-                ?? responseData['data']?.toString();
-          }
-
-          print('✅ Nurse Registration success! userId: $userId');
-
-          if (userId == null || userId.isEmpty) {
-            // لو الـ API مش بيرجع userId
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                'تم إنشاء الحساب بنجاح! تحقق من بريدك الإلكتروني لتفعيل الحساب.',
-                style: GoogleFonts.cairo(),
-              ),
-              backgroundColor: Colors.green,
-            ));
-            await Future.delayed(const Duration(seconds: 2));
-            if (mounted) Navigator.pop(context);
-            return;
-          }
-
-          // ✅ لو رجع userId — انتقل لصفحة التحقق
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-              'تم إنشاء الحساب! يرجى تأكيد بريدك الإلكتروني',
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: Colors.green,
-          ));
-          await Future.delayed(const Duration(milliseconds: 700));
-
-          if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => NurseEmailVerificationPage(
-                  userId: userId!,
-                  email:  _emailController.text.trim(),
-                ),
-              ),
-            );
-          }
-        } else {
-          _showError(result['message'] ?? 'حدث خطأ في التسجيل');
-        }
-      } catch (e) {
-        print('❌ Register Error: $e');
-        if (mounted) _showError('حدث خطأ غير متوقع');
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
+    if (_selectedGender == null) {
+      _showError('يرجى اختيار الجنس');
+      return;
     }
-  }
+    if (_selectedGovernorate == null) {
+      _showError('يرجى اختيار المحافظة');
+      return;
+    }
+    if (_selectedCity == null) {
+      _showError('يرجى اختيار المدينة');
+      return;
+    }
+    if (_selectedBirthDate == null) {
+      _showError('يرجى اختيار تاريخ الميلاد');
+      return;
+    }
+    if (_selectedSpecialty == null) {
+      _showError('يرجى اختيار التخصص');
+      return;
+    }
 
-  // Helper للحصول على قيمة المحافظة
-  int _getGovernorateValue(String governorate) {
-    final Map<String, int> governorateMap = {
-      'القاهرة':      0,
-      'الإسكندرية':   1,
-      'الجيزة':       2,
-      'الإسماعيلية':  3,
-      'بورسعيد':      4,
-      'السويس':       5,
-      'الدقهلية':     6,
-      'الشرقية':      7,
-      'القليوبية':    8,
-      'كفر الشيخ':    9,
-      'الغربية':      10,
-      'المنوفية':     11,
-      'البحيرة':      12,
-      'دمياط':        13,
-      'الفيوم':       14,
-      'بني سويف':     15,
-      'المنيا':       16,
-      'أسيوط':        17,
-      'سوهاج':        18,
-      'قنا':          19,
-      'الأقصر':       20,
-      'أسوان':        21,
-      'البحر الأحمر': 22,
-      'الوادي الجديد':23,
-      'مطروح':        24,
-      'شمال سيناء':   25,
-      'جنوب سيناء':   26,
-    };
-    return governorateMap[governorate] ?? 0;
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await NurseApiService.registerNurse(
+        fName:              _fNameController.text.trim(),
+        mName:              _mNameController.text.trim(),
+        lName:              _lNameController.text.trim(),
+        ssn:                _ssnController.text.trim(),
+        userName:           _userNameController.text.trim(),
+        email:              _emailController.text.trim(),
+        gender:             _selectedGender == 'ذكر' ? 'male' : 'female',
+        birthDate:
+            '${_selectedBirthDate!.month}-${_selectedBirthDate!.day}-${_selectedBirthDate!.year}',
+        governorate:        _governorateEnMap[_selectedGovernorate!] ?? 'Cairo',
+        city:               _selectedCity!,
+        addressInDetails:   _addressController.text.trim(),
+        phone:              _phoneController.text.trim(),
+        experence:          _experienceController.text.trim(),
+        degree:             _degreeController.text.trim(),
+        certificationImage: _certificationImage,
+        credentialsImage:   _credentialsImage,
+        pricePerHours:      double.parse(_pricePerDayController.text.trim()),
+        password:           _passwordController.text,
+        confirmPassword:    _confirmPasswordController.text,
+        workAt:             _workAtController.text.trim(),
+        nurseSpecialty:     _selectedSpecialty!,
+        profileImage:       _profileImage,
+      );
+
+      if (!mounted) return;
+
+      if (result['success'] == true) {
+        final userId = result['data']?.toString();
+        if (userId == null || userId.isEmpty) {
+          _showError('تم إنشاء الحساب ولكن لم يتم استلام User ID');
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('تم إنشاء الحساب! يرجى تأكيد بريدك الإلكتروني',
+              style: GoogleFonts.cairo()),
+          backgroundColor: Colors.green,
+        ));
+        await Future.delayed(const Duration(milliseconds: 700));
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => NurseEmailVerificationPage(
+                userId: userId,
+                email:  _emailController.text.trim(),
+              ),
+            ),
+          );
+        }
+      } else {
+        _showError(result['message'] ?? 'حدث خطأ في التسجيل');
+      }
+    } catch (e) {
+      if (mounted) _showError('حدث خطأ غير متوقع');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _showError(String message) {
@@ -274,22 +358,17 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
             child: Column(
               children: [
                 const SizedBox(height: 20),
-
                 SizedBox(
                   height: 80, width: 80,
                   child: Image.asset('images/Red Simple Medical Health Logo.png'),
                 ),
-
                 const SizedBox(height: 15),
-
-                Text(
-                  'إنشاء حساب ممرضة/ممرض',
-                  style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.w700),
-                ),
-
+                Text('إنشاء حساب ممرضة/ممرض',
+                    style: GoogleFonts.cairo(
+                        fontSize: 26, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 25),
 
-                // ── صورة شخصية ─────────────────────────
+                // ── صورة شخصية ──────────────────────────────────
                 GestureDetector(
                   onTap: () => _pickImage('profile'),
                   child: Container(
@@ -297,7 +376,7 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                     decoration: BoxDecoration(
                       shape:  BoxShape.circle,
                       color:  Colors.grey.shade200,
-                      border: Border.all(color: const Color(0xFF0165FB), width: 2),
+                      border: Border.all(color: _primary, width: 2),
                     ),
                     child: _profileImage != null
                         ? ClipOval(
@@ -305,7 +384,8 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.camera_alt, size: 40, color: Colors.grey),
+                              const Icon(Icons.camera_alt,
+                                  size: 40, color: Colors.grey),
                               const SizedBox(height: 5),
                               Text('صورة شخصية',
                                   style: GoogleFonts.cairo(
@@ -314,61 +394,65 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                           ),
                   ),
                 ),
-
                 const SizedBox(height: 25),
 
-                // ── الاسم الأول ─────────────────────────
+                // ── الأسماء ──────────────────────────────────────
                 _label('الاسم الأول', right: 270),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _fNameController, hint: 'فاطمة',
-                  validator:  (v) => v == null || v.isEmpty ? 'الاسم الأول مطلوب' : null,
+                  controller: _fNameController,
+                  hint: 'فاطمة',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'الاسم الأول مطلوب' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('الاسم الأوسط', right: 260),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _mNameController, hint: 'محمد',
-                  validator:  (v) => v == null || v.isEmpty ? 'الاسم الأوسط مطلوب' : null,
+                  controller: _mNameController,
+                  hint: 'محمد',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'الاسم الأوسط مطلوب' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('الاسم الأخير', right: 270),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _lNameController, hint: 'علي',
-                  validator:  (v) => v == null || v.isEmpty ? 'الاسم الأخير مطلوب' : null,
+                  controller: _lNameController,
+                  hint: 'علي',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'الاسم الأخير مطلوب' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('اسم المستخدم', right: 250),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _userNameController, hint: 'nurse_fatma',
-                  validator:  (v) => v == null || v.isEmpty ? 'اسم المستخدم مطلوب' : null,
+                  controller: _userNameController,
+                  hint: 'nurse_fatma',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'اسم المستخدم مطلوب' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('الرقم القومي (14 رقم)', right: 220),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _ssnController, hint: '12345678901234',
-                  keyboard:   TextInputType.number,
+                  controller: _ssnController,
+                  hint:     '12345678901234',
+                  keyboard: TextInputType.number,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'الرقم القومي مطلوب';
-                    if (v.length != 14)         return 'يجب أن يكون 14 رقم';
+                    if (v.length != 14) return 'يجب أن يكون 14 رقم';
                     if (!RegExp(r'^\d+$').hasMatch(v)) return 'أرقام فقط';
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 15),
                 _label('البريد الإلكتروني', right: 250),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _emailController, hint: 'nurse@example.com',
-                  keyboard:   TextInputType.emailAddress,
+                  controller: _emailController,
+                  hint:     'nurse@example.com',
+                  keyboard: TextInputType.emailAddress,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'البريد الإلكتروني مطلوب';
                     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v))
@@ -376,17 +460,15 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 15),
                 _label('الجنس', right: 310),
                 const SizedBox(height: 10),
                 _dropdownField(
-                  value:     _selectedGender,
-                  hint:      'اختر الجنس',
-                  items:     ['ذكر', 'أنثى'],
+                  value:    _selectedGender,
+                  hint:     'اختر الجنس',
+                  items:    const ['ذكر', 'أنثى'],
                   onChanged: (v) => setState(() => _selectedGender = v),
                 ),
-
                 const SizedBox(height: 15),
                 _label('تاريخ الميلاد', right: 260),
                 const SizedBox(height: 10),
@@ -395,49 +477,56 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                   hint:  'اختر تاريخ الميلاد',
                   onTap: _selectBirthDate,
                 ),
-
                 const SizedBox(height: 15),
+
+                // ── المحافظة ──────────────────────────────────────
                 _label('المحافظة', right: 280),
                 const SizedBox(height: 10),
                 _dropdownField(
                   value: _selectedGovernorate,
                   hint:  'اختر المحافظة',
-                  items: [
-                    'القاهرة', 'الإسكندرية', 'الجيزة', 'الإسماعيلية',
-                    'بورسعيد', 'السويس', 'الدقهلية', 'الشرقية',
-                    'القليوبية', 'كفر الشيخ', 'الغربية', 'المنوفية',
-                    'البحيرة', 'دمياط', 'الفيوم', 'بني سويف',
-                    'المنيا', 'أسيوط', 'سوهاج', 'قنا',
-                    'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد',
-                    'مطروح', 'شمال سيناء', 'جنوب سيناء',
-                  ],
-                  onChanged: (v) => setState(() => _selectedGovernorate = v),
+                  items: _governorateCities.keys.toList(),
+                  onChanged: (v) => setState(() {
+                    _selectedGovernorate = v;
+                    _selectedCity        = null;
+                    _availableCities     = _governorateCities[v] ?? [];
+                  }),
                 ),
-
                 const SizedBox(height: 15),
+
+                // ── المدينة (تتغير حسب المحافظة) ──────────────────
                 _label('المدينة', right: 300),
                 const SizedBox(height: 10),
-                _inputField(
-                  controller: _cityController, hint: 'مدينة نصر',
-                  validator:  (v) => v == null || v.isEmpty ? 'المدينة مطلوبة' : null,
+                _dropdownField(
+                  value:    _selectedCity,
+                  hint:     _selectedGovernorate == null
+                      ? 'اختر المحافظة أولاً'
+                      : 'اختر المدينة',
+                  items:    _availableCities,
+                  onChanged: _selectedGovernorate == null
+                      ? null
+                      : (v) => setState(() => _selectedCity = v),
+                  disabled: _selectedGovernorate == null,
                 ),
-
                 const SizedBox(height: 15),
+
+                // ── العنوان ──────────────────────────────────────
                 _label('العنوان بالتفصيل', right: 240),
                 const SizedBox(height: 10),
                 _inputField(
                   controller: _addressController,
                   hint:       'شارع - رقم المبنى - الدور',
                   maxLines:   2,
-                  validator:  (v) => v == null || v.isEmpty ? 'العنوان مطلوب' : null,
+                  validator:  (v) =>
+                      v == null || v.isEmpty ? 'العنوان مطلوب' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('رقم الهاتف', right: 280),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _phoneController, hint: '01000000000',
-                  keyboard:   TextInputType.phone,
+                  controller: _phoneController,
+                  hint:     '01000000000',
+                  keyboard: TextInputType.phone,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'رقم الهاتف مطلوب';
                     if (v.length != 11) return 'يجب أن يكون 11 رقم';
@@ -446,36 +535,62 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 15),
                 _label('سنوات الخبرة', right: 260),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _experienceController, hint: '5 سنوات',
-                  validator:  (v) => v == null || v.isEmpty ? 'سنوات الخبرة مطلوبة' : null,
+                  controller: _experienceController,
+                  hint:      '5 سنوات',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'سنوات الخبرة مطلوبة' : null,
                 ),
-
                 const SizedBox(height: 15),
                 _label('الدرجة العلمية / المؤهل', right: 200),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _degreeController, hint: 'بكالوريوس تمريض',
-                  validator:  (v) => v == null || v.isEmpty ? 'الدرجة العلمية مطلوبة' : null,
+                  controller: _degreeController,
+                  hint:      'بكالوريوس تمريض',
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'الدرجة العلمية مطلوبة' : null,
                 ),
-
                 const SizedBox(height: 15),
-                _label('السعر لليوم الواحد (جنيه)', right: 190),
+                _label('مكان العمل (اختياري)', right: 230),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _pricePerDayController, hint: '500',
-                  keyboard:   TextInputType.number,
+                  controller: _workAtController,
+                  hint: 'مستشفى النور',
+                ),
+                const SizedBox(height: 15),
+                _label('التخصص', right: 290),
+                const SizedBox(height: 10),
+                _dropdownField(
+                  value: _selectedSpecialty,
+                  hint:  'اختر التخصص',
+                  items: const [
+                    'General', 'Emergency', 'ICU', 'CCU', 'NICU', 'PICU',
+                    'OperatingRoom', 'RecoveryRoom', 'Surgical', 'Medical',
+                    'Pediatric', 'Neonatal', 'Obstetric', 'Gynecology',
+                    'Oncology', 'Cardiology', 'Neurology', 'Orthopedic',
+                    'Dialysis', 'Psychiatric', 'BurnUnit', 'Trauma',
+                    'HomeHealthcare', 'CommunityHealth', 'InfectionControl',
+                    'Endoscopy', 'Anesthesia', 'PainManagement', 'HospiceCare',
+                    'Rehabilitation', 'WoundCare', 'BloodBank', 'Vaccination',
+                  ],
+                  onChanged: (v) => setState(() => _selectedSpecialty = v),
+                ),
+                const SizedBox(height: 15),
+                _label('السعر للساعة الواحدة (جنيه)', right: 190),
+                const SizedBox(height: 10),
+                _inputField(
+                  controller: _pricePerDayController,
+                  hint:     '500',
+                  keyboard: TextInputType.number,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'السعر مطلوب';
                     if (double.tryParse(v) == null) return 'يرجى إدخال رقم صحيح';
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 15),
                 _label('صورة الشهادة', right: 260),
                 const SizedBox(height: 10),
@@ -484,7 +599,6 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                   hint:  'اختر صورة الشهادة',
                   onTap: () => _pickImage('certification'),
                 ),
-
                 const SizedBox(height: 15),
                 _label('صورة الترخيص/بطاقة العمل', right: 180),
                 const SizedBox(height: 10),
@@ -493,41 +607,43 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                   hint:  'اختر صورة الترخيص',
                   onTap: () => _pickImage('credentials'),
                 ),
-
                 const SizedBox(height: 15),
                 _label('كلمة السر', right: 280),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _passwordController, hint: '•••••••••',
-                  obscure:    !_isPasswordVisible,
+                  controller: _passwordController,
+                  hint:    '•••••••••',
+                  obscure: !_isPasswordVisible,
                   suffixIcon: IconButton(
                     icon: Icon(
-                        _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                        color: Colors.grey),
+                      _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                      color: Colors.grey,
+                    ),
                     onPressed: () =>
                         setState(() => _isPasswordVisible = !_isPasswordVisible),
                   ),
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'كلمة السر مطلوبة';
-                    if (v.length < 6)           return 'يجب أن تكون 6 أحرف على الأقل';
+                    if (v.length < 6) return 'يجب أن تكون 6 أحرف على الأقل';
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 15),
                 _label('تأكيد كلمة السر', right: 240),
                 const SizedBox(height: 10),
                 _inputField(
-                  controller: _confirmPasswordController, hint: '•••••••••',
-                  obscure:    !_isConfirmPasswordVisible,
+                  controller: _confirmPasswordController,
+                  hint:    '•••••••••',
+                  obscure: !_isConfirmPasswordVisible,
                   suffixIcon: IconButton(
                     icon: Icon(
-                        _isConfirmPasswordVisible
-                            ? Icons.visibility
-                            : Icons.visibility_off,
-                        color: Colors.grey),
-                    onPressed: () => setState(
-                        () => _isConfirmPasswordVisible = !_isConfirmPasswordVisible),
+                      _isConfirmPasswordVisible
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                      color: Colors.grey,
+                    ),
+                    onPressed: () => setState(() =>
+                        _isConfirmPasswordVisible = !_isConfirmPasswordVisible),
                   ),
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'تأكيد كلمة السر مطلوب';
@@ -535,16 +651,16 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 30),
 
+                // ── زر التسجيل ───────────────────────────────────
                 Center(
                   child: SizedBox(
                     height: 60, width: 380,
                     child: ElevatedButton(
                       onPressed: _isLoading ? null : _register,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0165FB),
+                        backgroundColor: _primary,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
                         elevation: 2,
@@ -554,18 +670,15 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                               height: 25, width: 25,
                               child: CircularProgressIndicator(
                                   color: Colors.white, strokeWidth: 3))
-                          : Text(
-                              'إنشاء الحساب',
+                          : Text('إنشاء الحساب',
                               textAlign: TextAlign.center,
                               style: GoogleFonts.cairo(
                                   fontSize:   21,
                                   fontWeight: FontWeight.bold,
-                                  color:      Colors.white),
-                            ),
+                                  color:      Colors.white)),
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 30),
               ],
             ),
@@ -575,23 +688,25 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
     );
   }
 
-  // ── Helper Widgets ──────────────────────────────────────────
+  // ── Helper Widgets ─────────────────────────────────────────────────────────
+
   Widget _label(String text, {required double right}) {
     return Container(
       padding: EdgeInsets.only(right: right),
       child: Text(text,
-          style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold)),
+          style: GoogleFonts.cairo(
+              fontSize: 15, fontWeight: FontWeight.bold)),
     );
   }
 
   Widget _inputField({
-    required TextEditingController controller,
-    required String hint,
-    bool obscure                    = false,
-    TextInputType keyboard          = TextInputType.text,
-    String? Function(String?)? validator,
-    Widget? suffixIcon,
-    int maxLines                    = 1,
+    required TextEditingController  controller,
+    required String                 hint,
+    bool                            obscure   = false,
+    TextInputType                   keyboard  = TextInputType.text,
+    String? Function(String?)?      validator,
+    Widget?                         suffixIcon,
+    int                             maxLines  = 1,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -609,44 +724,57 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
           fillColor:      Colors.grey.shade100,
           suffixIcon:     suffixIcon,
           enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   BorderSide(color: Colors.grey.shade300)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   BorderSide(color: Colors.grey.shade300),
+          ),
           focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   const BorderSide(color: Color(0xFF0165FB), width: 1.4)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   const BorderSide(color: _primary, width: 1.4),
+          ),
           errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   const BorderSide(color: Colors.red)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   const BorderSide(color: Colors.red),
+          ),
           focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   const BorderSide(color: Colors.red, width: 1.4)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   const BorderSide(color: Colors.red, width: 1.4),
+          ),
         ),
       ),
     );
   }
 
   Widget _dropdownField({
-    required String?          value,
-    required String           hint,
-    required List<String>     items,
-    required void Function(String?) onChanged,
+    required String?                  value,
+    required String                   hint,
+    required List<String>             items,
+    required void Function(String?)? onChanged,
+    bool                              disabled = false,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
       child: DropdownButtonFormField<String>(
-        value: value,
+        value:      value,
+        onChanged:  onChanged,
+        isExpanded: true,
         decoration: InputDecoration(
           hintText:       hint,
           hintStyle:      GoogleFonts.cairo(color: Colors.grey, fontSize: 16),
           contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           filled:         true,
-          fillColor:      Colors.grey.shade100,
+          fillColor:      disabled ? Colors.grey.shade200 : Colors.grey.shade100,
           enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   BorderSide(color: Colors.grey.shade300)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   BorderSide(color: Colors.grey.shade300),
+          ),
+          disabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   BorderSide(color: Colors.grey.shade300),
+          ),
           focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:   const BorderSide(color: Color(0xFF0165FB), width: 1.4)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide:   const BorderSide(color: _primary, width: 1.4),
+          ),
         ),
         items: items
             .map((item) => DropdownMenuItem<String>(
@@ -654,7 +782,6 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                   child: Text(item, style: GoogleFonts.cairo(fontSize: 16)),
                 ))
             .toList(),
-        onChanged: onChanged,
       ),
     );
   }
@@ -684,9 +811,9 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
                     : hint,
                 style: GoogleFonts.cairo(
                     fontSize: 16,
-                    color:    value != null ? Colors.black : Colors.grey),
+                    color: value != null ? Colors.black : Colors.grey),
               ),
-              const Icon(Icons.calendar_today, color: Color(0xFF0165FB)),
+              const Icon(Icons.calendar_today, color: _primary),
             ],
           ),
         ),
@@ -723,14 +850,16 @@ class _NurseRegisterPageState extends State<NurseRegisterPage> {
               const SizedBox(width: 15),
               Expanded(
                 child: Text('تم اختيار الصورة',
-                    style: GoogleFonts.cairo(fontSize: 16, color: Colors.green)),
+                    style: GoogleFonts.cairo(
+                        fontSize: 16, color: Colors.green)),
               ),
             ] else ...[
-              const Icon(Icons.image, color: Color(0xFF0165FB)),
+              const Icon(Icons.image, color: _primary),
               const SizedBox(width: 15),
               Expanded(
                 child: Text(hint,
-                    style: GoogleFonts.cairo(fontSize: 16, color: Colors.grey)),
+                    style: GoogleFonts.cairo(
+                        fontSize: 16, color: Colors.grey)),
               ),
             ],
           ]),

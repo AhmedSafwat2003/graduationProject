@@ -11,6 +11,7 @@ import 'package:graduation_project/features/superAdmin/Users/super_admin_patient
 import 'package:graduation_project/features/superAdmin/Users/super_admin_pharmacies_tab.dart';
 import 'package:graduation_project/features/superAdmin/Users/super_admin_settings_tab.dart';
 import 'package:graduation_project/features/superAdmin/Users/super_admin_widgets.dart';
+import 'package:graduation_project/features/superAdmin/Users/super_admin_banned_page.dart';
 import 'package:graduation_project/features/superAdmin/superAdminAuthentication/super_admin_api_service.dart';
 import 'package:graduation_project/features/superAdmin/superAdminAuthentication/super_admin_login_page.dart';
 
@@ -83,6 +84,14 @@ class _SuperAdminHomePageState extends State<SuperAdminHomePage>
     _scaffoldKey.currentState?.closeDrawer();
   }
 
+  void _openBannedPage() {
+    _scaffoldKey.currentState?.closeDrawer();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const BannedUsersPage()),
+    );
+  }
+
   Future<void> _logout() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -134,6 +143,7 @@ class _SuperAdminHomePageState extends State<SuperAdminHomePage>
             items:         _navItems,
             onTap:         _selectTab,
             onLogout:      _logout,
+            onBannedTap:   _openBannedPage,
           ),
         ),
 
@@ -167,8 +177,14 @@ class _SuperAdminHomePageState extends State<SuperAdminHomePage>
             ],
           ),
           actions: [
+            // ── زرار المحظورين في الـ AppBar ──
             IconButton(
-              icon:      const Icon(Icons.logout_rounded, color: kRed),
+              icon:    const Icon(Icons.block_rounded, color: kRed),
+              onPressed: _openBannedPage,
+              tooltip: 'المحظورون',
+            ),
+            IconButton(
+              icon:      const Icon(Icons.logout_rounded, color: Colors.white54),
               onPressed: _logout,
               tooltip:   'تسجيل الخروج',
             ),
@@ -195,12 +211,14 @@ class _DrawerContent extends StatelessWidget {
   final List<NavItem>     items;
   final ValueChanged<int> onTap;
   final VoidCallback      onLogout;
+  final VoidCallback      onBannedTap;
 
   const _DrawerContent({
     required this.selectedIndex,
     required this.items,
     required this.onTap,
     required this.onLogout,
+    required this.onBannedTap,
   });
 
   @override
@@ -232,17 +250,39 @@ class _DrawerContent extends StatelessWidget {
             const SizedBox(height: 24),
             const Divider(color: Colors.white12, indent: 16, endIndent: 16),
             const SizedBox(height: 8),
+
+            // ── Nav items العادية ──
             Expanded(
-              child: ListView.builder(
-                padding:   const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: items.length,
-                itemBuilder: (_, i) => _DrawerItem(
-                  item:     items[i],
-                  selected: selectedIndex == i,
-                  onTap:    () => onTap(i),
-                ),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  ...List.generate(
+                    items.length,
+                    (i) => _DrawerItem(
+                      item:     items[i],
+                      selected: selectedIndex == i,
+                      onTap:    () => onTap(i),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+                  const Divider(color: Colors.white12),
+                  const SizedBox(height: 4),
+
+                  // ── زرار المحظورين ──
+                  _DrawerItem(
+                    item: const NavItem(
+                      icon:  Icons.block_rounded,
+                      label: 'المحظورون',
+                    ),
+                    selected:  false,
+                    onTap:     onBannedTap,
+                    isBanned:  true,
+                  ),
+                ],
               ),
             ),
+
             const Divider(color: Colors.white12, indent: 16, endIndent: 16),
             Padding(
               padding: const EdgeInsets.all(12),
@@ -269,20 +309,31 @@ class _DrawerItem extends StatelessWidget {
   final bool         selected;
   final VoidCallback onTap;
   final bool         isLogout;
+  final bool         isBanned;
 
   const _DrawerItem({
     required this.item,
     required this.selected,
     required this.onTap,
     this.isLogout = false,
+    this.isBanned = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final iconColor =
-        isLogout ? kRed : selected ? Colors.white : Colors.white60;
-    final textColor =
-        isLogout ? kRed : selected ? Colors.white : Colors.white60;
+    final Color iconColor;
+    final Color textColor;
+
+    if (isLogout) {
+      iconColor = kRed;
+      textColor = kRed;
+    } else if (isBanned) {
+      iconColor = const Color(0xFFFF6B6B);
+      textColor = const Color(0xFFFF6B6B);
+    } else {
+      iconColor = selected ? Colors.white : Colors.white60;
+      textColor = selected ? Colors.white : Colors.white60;
+    }
 
     return GestureDetector(
       onTap: onTap,
@@ -291,8 +342,15 @@ class _DrawerItem extends StatelessWidget {
         margin:   const EdgeInsets.symmetric(vertical: 3),
         padding:  const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
-          color:        selected ? kPurple : Colors.transparent,
+          color: selected
+              ? kPurple
+              : isBanned
+                  ? kRed.withOpacity(0.12)
+                  : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
+          border: isBanned
+              ? Border.all(color: kRed.withOpacity(0.3))
+              : null,
         ),
         child: Row(
           children: [
@@ -304,10 +362,25 @@ class _DrawerItem extends StatelessWidget {
                 style: GoogleFonts.cairo(
                     color:      textColor,
                     fontSize:   14,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w400),
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
               ),
             ),
+            if (isBanned)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color:        kRed.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'إدارة',
+                  style: GoogleFonts.cairo(
+                    color:      const Color(0xFFFF6B6B),
+                    fontSize:   10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

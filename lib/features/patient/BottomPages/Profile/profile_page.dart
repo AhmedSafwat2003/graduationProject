@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:graduation_project/features/patient/PatientAuthentication/login_patient_api_service.dart';
+import 'package:graduation_project/features/selectionPage/role_selection_page.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:graduation_project/features/patient/BottomPages/Profile/ContentViewerPage.dart';
 import 'package:graduation_project/features/patient/BottomPages/Profile/address_mangement_page.dart';
 import 'package:graduation_project/features/patient/BottomPages/Profile/edit_profile_page.dart';
@@ -47,18 +49,18 @@ class PatientProfile {
 
   factory PatientProfile.fromJson(Map<String, dynamic> json) {
     return PatientProfile(
-      id: json['id'] ?? '',
-      ssn: json['ssn'] ?? '',
-      fullName: json['fullName'] ?? '',
-      userName: json['userName'] ?? '',
-      email: json['email'] ?? '',
-      gender: json['gender'] ?? '',
-      img: json['img'],
-      bd: json['bd'] ?? '',
-      governorate: json['governorate'] ?? '',
-      address: json['address'] ?? '',
-      city: json['city'] ?? '',
-      bloodType: json['bloodType'],
+      id:         json['id']         ?? '',
+      ssn:        json['ssn']        ?? '',
+      fullName:   json['fullName']   ?? '',
+      userName:   json['userName']   ?? '',
+      email:      json['email']      ?? '',
+      gender:     json['gender']     ?? '',
+      img:        json['img'],
+      bd:         json['bd']         ?? '',
+      governorate:json['governorate']?? '',
+      address:    json['address']    ?? '',
+      city:       json['city']       ?? '',
+      bloodType:  json['bloodType'],
       phones: (json['phones'] as List<dynamic>? ?? [])
           .map((p) => PhoneModel.fromJson(p))
           .toList(),
@@ -84,15 +86,16 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
-  bool _isLoggedIn = false;
-  bool _isLoading = true;
+class _ProfilePageState extends State<ProfilePage>
+    with WidgetsBindingObserver {
+  bool           _isLoggedIn = false;
+  bool           _isLoading  = true;
+  bool           _logoutLoading = false;
   PatientProfile? _profile;
 
   @override
   void initState() {
     super.initState();
-    // ✅ نراقب رجوع التطبيق من الـ background
     WidgetsBinding.instance.addObserver(this);
     _fetchProfile();
   }
@@ -103,30 +106,20 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  // ✅ لما التطبيق يرجع للـ foreground نعيد جيب البيانات
-  // (مهم جداً مع BottomNavigationBar لأن initState مش بيتنادى تاني)
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _fetchProfile();
-    }
+    if (state == AppLifecycleState.resumed) _fetchProfile();
   }
 
+  // ── GET /api/Patient/Profile ─────────────────────────────────
   Future<void> _fetchProfile() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
 
-    // ✅ نستخدم getAccessToken() من LoginPatientApiService مباشرةً
-    // اللي بتجيب الـ token بالـ key الصح 'auth_token'
     final token = await LoginPatientApiService.getAccessToken();
-
     if (token == null || token.isEmpty) {
       if (!mounted) return;
-      setState(() {
-        _isLoggedIn = false;
-        _profile = null;
-        _isLoading = false;
-      });
+      setState(() { _isLoggedIn = false; _profile = null; _isLoading = false; });
       return;
     }
 
@@ -134,7 +127,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       final response = await http.get(
         Uri.parse('https://medix.runasp.net/api/Patient/Profile'),
         headers: {
-          'accept': 'text/plain',
+          'accept':        'text/plain',
           'Authorization': 'Bearer $token',
         },
       );
@@ -144,31 +137,77 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         setState(() {
-          _profile = PatientProfile.fromJson(data);
+          _profile    = PatientProfile.fromJson(data);
           _isLoggedIn = true;
-          _isLoading = false;
+          _isLoading  = false;
         });
       } else if (response.statusCode == 401) {
-        // ✅ Token منتهي → امسحه وارجع للـ Guest
         await LoginPatientApiService.logout();
         if (!mounted) return;
-        setState(() {
-          _isLoggedIn = false;
-          _profile = null;
-          _isLoading = false;
-        });
+        setState(() { _isLoggedIn = false; _profile = null; _isLoading = false; });
       } else {
-        setState(() {
-          _isLoggedIn = false;
-          _isLoading = false;
-        });
+        setState(() { _isLoggedIn = false; _isLoading = false; });
       }
     } catch (_) {
       if (!mounted) return;
+      setState(() { _isLoggedIn = false; _isLoading = false; });
+    }
+  }
+
+  // ── POST /api/Authentication/LogOut ─────────────────────────
+  // يرسل الـ refresh token للـ server ليُبطله، ثم يمسح المحلي
+  // ✅ بعد المسح المحلي بيوجّه المستخدم بشكل صريح لصفحة اختيار الدور
+  Future<void> _performLogout() async {
+    setState(() => _logoutLoading = true);
+    try {
+      final token        = await LoginPatientApiService.getAccessToken();
+      final refreshToken = await LoginPatientApiService.getRefreshToken();
+
+      // ✅ استدعاء API logout أولاً لإبطال الـ refresh token على السيرفر
+      if (token != null && token.isNotEmpty &&
+          refreshToken != null && refreshToken.isNotEmpty) {
+        try {
+          final dio = Dio(BaseOptions(
+            baseUrl:        'https://medix.runasp.net',
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
+          ));
+
+          await dio.post(
+            '/api/Authentication/LogOut',
+            data: FormData.fromMap({'RefreshToken': refreshToken}),
+            options: Options(
+              headers: {
+                'accept':        'text/plain',
+                'Authorization': 'Bearer $token',
+              },
+              validateStatus: (s) => s != null && s < 600,
+            ),
+          );
+          // لو فشل الـ request مش مشكلة - بنمسح المحلي في كل الأحوال
+        } catch (_) {
+          // تجاهل أخطاء شبكة وقت logout
+        }
+      }
+    } finally {
+      // ✅ مسح التوكنات المحلية دايمًا بغض النظر عن نتيجة الـ API
+      await LoginPatientApiService.logout();
+      if (!mounted) return;
       setState(() {
-        _isLoggedIn = false;
-        _isLoading = false;
+        _logoutLoading = false;
+        _isLoggedIn    = false;
+        _profile       = null;
       });
+
+      // ✅ التعديل الأساسي: توجيه صريح ومتحكم فيه لصفحة اختيار الدور
+      // بدلاً من ترك المستخدم على ProfilePage في وضع "ضيف" أو الاعتماد
+      // على أي تحويل تلقائي خارجي قد يكون غير متوقع.
+      // pushAndRemoveUntil يفضي الـ navigation stack بالكامل
+      // عشان زر الرجوع (back) مش يرجّع المستخدم لصفحات كانت محتاجة auth.
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const RoleSelectionPage()),
+        (route) => false,
+      );
     }
   }
 
@@ -194,7 +233,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   //  Logged-In UI
   // ══════════════════════════════════════════
   Widget _buildLoggedInProfile() {
-    final p = _profile!;
+    final p     = _profile!;
     final phone = p.phones.isNotEmpty ? p.phones.first.phone : '';
 
     return RefreshIndicator(
@@ -209,71 +248,70 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             _buildInfoCard(p),
             const SizedBox(height: 8),
 
-            _buildMenuSection(title: "الحساب", items: [
+            _buildMenuSection(title: 'الحساب', items: [
               _MenuItem(
-                icon: Icons.edit,
-                title: "تعديل بياناتي",
+                icon:  Icons.edit,
+                title: 'تعديل بياناتي',
                 onTap: () async {
                   final updated = await Navigator.push<bool>(
                     context,
-                    MaterialPageRoute(
-                        builder: (_) => const EditProfilePage()),
+                    MaterialPageRoute(builder: (_) => const EditProfilePage()),
                   );
                   if (updated == true) _fetchProfile();
                 },
               ),
               _MenuItem(
-                icon: Icons.location_on,
-                title: "تغيير العنوان",
+                icon:     Icons.location_on,
+                title:    'تغيير العنوان',
                 subtitle: '${p.address}، ${p.city}',
-                onTap: _navigateToAddressManagement,
+                onTap:    _navigateToAddressManagement,
               ),
             ]),
 
-            _buildMenuSection(title: "المالية", items: [
+            _buildMenuSection(title: 'المالية', items: [
               _MenuItem(
-                  icon: Icons.payment,
-                  title: "طرق الدفع",
+                  icon:  Icons.payment,
+                  title: 'طرق الدفع',
                   onTap: _navigateToPaymentMethods),
               _MenuItem(
-                  icon: Icons.history,
-                  title: "سجل المعاملات",
+                  icon:  Icons.history,
+                  title: 'سجل المعاملات',
                   onTap: _navigateToTransactionHistory),
             ]),
 
-            _buildMenuSection(title: "عام", items: [
+            _buildMenuSection(title: 'عام', items: [
               _MenuItem(
-                  icon: Icons.share,
-                  title: "دعوة الأصدقاء",
+                  icon:  Icons.share,
+                  title: 'دعوة الأصدقاء',
                   onTap: _inviteFriends),
               _MenuItem(
-                  icon: Icons.help_outline,
-                  title: "المساعدة والدعم",
+                  icon:  Icons.help_outline,
+                  title: 'المساعدة والدعم',
                   onTap: _navigateToSupport),
               _MenuItem(
-                  icon: Icons.settings,
-                  title: "الإعدادات",
+                  icon:  Icons.settings,
+                  title: 'الإعدادات',
                   onTap: _navigateToSettings),
             ]),
 
-            _buildMenuSection(title: "قانوني", items: [
+            _buildMenuSection(title: 'قانوني', items: [
               _MenuItem(
-                  icon: Icons.privacy_tip,
-                  title: "سياسة الخصوصية",
+                  icon:  Icons.privacy_tip,
+                  title: 'سياسة الخصوصية',
                   onTap: _navigateToPrivacyPolicy),
               _MenuItem(
-                  icon: Icons.description,
-                  title: "الشروط والأحكام",
+                  icon:  Icons.description,
+                  title: 'الشروط والأحكام',
                   onTap: _navigateToTermsAndConditions),
             ]),
 
             const SizedBox(height: 16),
 
-            // ── Logout Button ──
+            // ── Logout Button ────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: ElevatedButton(
-                onPressed: _logout,
+                onPressed: _logoutLoading ? null : _showLogoutDialog,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red.shade50,
                   foregroundColor: Colors.red,
@@ -282,16 +320,24 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text("تسجيل الخروج",
-                        style: GoogleFonts.cairo(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.logout),
-                  ],
-                ),
+                child: _logoutLoading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            color: Colors.red, strokeWidth: 2.5),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('تسجيل الخروج',
+                              style: GoogleFonts.cairo(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.logout),
+                        ],
+                      ),
               ),
             ),
             const SizedBox(height: 30),
@@ -301,7 +347,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     );
   }
 
-  // ── Header ──
+  // ── Header ──────────────────────────────────────────────────
   Widget _buildHeader(PatientProfile p, String phone) {
     return Container(
       width: double.infinity,
@@ -312,13 +358,12 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             const Color(0xFF0165FB).withOpacity(0.8),
           ],
           begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          end:   Alignment.bottomCenter,
         ),
       ),
       child: Column(
         children: [
           const SizedBox(height: 20),
-          // صورة البروفايل
           Stack(
             children: [
               CircleAvatar(
@@ -338,7 +383,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               ),
               Positioned(
                 bottom: 0,
-                right: 0,
+                right:  0,
                 child: GestureDetector(
                   onTap: () {
                     // TODO: POST /api/user/upload-image
@@ -346,8 +391,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
+                      color:  Colors.white,
+                      shape:  BoxShape.circle,
                       border: Border.all(
                           color: const Color(0xFF0165FB), width: 2),
                     ),
@@ -359,29 +404,24 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            p.fullName,
-            style: GoogleFonts.cairo(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.white),
-          ),
+          Text(p.fullName,
+              style: GoogleFonts.cairo(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white)),
           const SizedBox(height: 4),
-          Text(
-            p.email,
-            style: GoogleFonts.cairo(
-                fontSize: 14, color: Colors.white.withOpacity(0.9)),
-          ),
+          Text(p.email,
+              style: GoogleFonts.cairo(
+                  fontSize: 14,
+                  color: Colors.white.withOpacity(0.9))),
           if (phone.isNotEmpty) ...[
             const SizedBox(height: 2),
-            Text(
-              phone,
-              style: GoogleFonts.cairo(
-                  fontSize: 13, color: Colors.white.withOpacity(0.8)),
-            ),
+            Text(phone,
+                style: GoogleFonts.cairo(
+                    fontSize: 13,
+                    color: Colors.white.withOpacity(0.8))),
           ],
           const SizedBox(height: 16),
-          // Info Chips
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Wrap(
@@ -389,14 +429,12 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _infoChip(
-                    Icons.location_city, '${p.city}، ${p.governorate}'),
+                _infoChip(Icons.location_city, '${p.city}، ${p.governorate}'),
                 if (p.bloodType != null && p.bloodType!.isNotEmpty)
                   _infoChip(Icons.bloodtype, p.bloodType!),
                 _infoChip(
                   p.gender.toLowerCase() == 'male'
-                      ? Icons.male
-                      : Icons.female,
+                      ? Icons.male : Icons.female,
                   p.gender.toLowerCase() == 'male' ? 'ذكر' : 'أنثى',
                 ),
                 _infoChip(Icons.cake, _formatDate(p.bd)),
@@ -409,17 +447,17 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     );
   }
 
-  // ── Info Card ──
+  // ── Info Card ────────────────────────────────────────────────
   Widget _buildInfoCard(PatientProfile p) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
+      margin:  const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color:  Colors.black.withOpacity(0.05),
               blurRadius: 10,
               offset: const Offset(0, 2)),
         ],
@@ -427,23 +465,18 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(
-            'بيانات المريض',
-            style: GoogleFonts.cairo(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey[600]),
-          ),
+          Text('بيانات المريض',
+              style: GoogleFonts.cairo(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[600])),
           const Divider(height: 16),
-          _infoRow(Icons.badge, 'اسم المستخدم', p.userName),
-          _infoRow(Icons.credit_card, 'الرقم القومي', p.ssn),
+          _infoRow(Icons.badge,     'اسم المستخدم', p.userName),
+          _infoRow(Icons.credit_card,'الرقم القومي', p.ssn),
           ...p.phones
               .map((ph) => _infoRow(Icons.phone, 'الهاتف', ph.phone)),
-          _infoRow(
-            Icons.location_on,
-            'العنوان',
-            '${p.address}، ${p.city}، ${p.governorate}',
-          ),
+          _infoRow(Icons.location_on, 'العنوان',
+              '${p.address}، ${p.city}، ${p.governorate}'),
           _infoRow(Icons.cake, 'تاريخ الميلاد', _formatDate(p.bd)),
           if (p.bloodType != null && p.bloodType!.isNotEmpty)
             _infoRow(Icons.bloodtype, 'فصيلة الدم', p.bloodType!),
@@ -452,7 +485,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     );
   }
 
-  // ── Helpers ──
+  // ── Helpers ──────────────────────────────────────────────────
   Widget _infoRow(IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -461,8 +494,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           Expanded(
             child: Text(value,
                 textAlign: TextAlign.right,
-                style:
-                    GoogleFonts.cairo(fontSize: 14, color: Colors.black87)),
+                style: GoogleFonts.cairo(
+                    fontSize: 14, color: Colors.black87)),
           ),
           const SizedBox(width: 8),
           Text('$label:',
@@ -481,7 +514,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
+        color:  Colors.white.withOpacity(0.2),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.5)),
       ),
@@ -491,8 +524,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           Icon(icon, size: 14, color: Colors.white),
           const SizedBox(width: 4),
           Text(label,
-              style:
-                  GoogleFonts.cairo(fontSize: 12, color: Colors.white)),
+              style: GoogleFonts.cairo(fontSize: 12, color: Colors.white)),
         ],
       ),
     );
@@ -542,7 +574,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF0165FB),
                 foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 50),
+                minimumSize:
+                    const Size(double.infinity, 50),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 elevation: 2,
@@ -570,20 +603,20 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 40),
-          _buildMenuSection(title: "عام", items: [
+          _buildMenuSection(title: 'عام', items: [
             _MenuItem(
-                icon: Icons.help_outline,
-                title: "المساعدة والدعم",
+                icon:  Icons.help_outline,
+                title: 'المساعدة والدعم',
                 onTap: _navigateToSupport),
           ]),
-          _buildMenuSection(title: "قانوني", items: [
+          _buildMenuSection(title: 'قانوني', items: [
             _MenuItem(
-                icon: Icons.privacy_tip,
-                title: "سياسة الخصوصية",
+                icon:  Icons.privacy_tip,
+                title: 'سياسة الخصوصية',
                 onTap: _navigateToPrivacyPolicy),
             _MenuItem(
-                icon: Icons.description,
-                title: "الشروط والأحكام",
+                icon:  Icons.description,
+                title: 'الشروط والأحكام',
                 onTap: _navigateToTermsAndConditions),
           ]),
           const SizedBox(height: 30),
@@ -601,7 +634,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Text(title,
               style: GoogleFonts.cairo(
                   fontSize: 14,
@@ -622,8 +656,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           ),
           child: Column(
             children: items.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
+              final index  = entry.key;
+              final item   = entry.value;
               final isLast = index == items.length - 1;
               return Column(
                 children: [
@@ -652,7 +686,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.cairo(
-                                fontSize: 12, color: Colors.grey[600]))
+                                fontSize: 12,
+                                color: Colors.grey[600]))
                         : null,
                   ),
                   if (!isLast)
@@ -709,7 +744,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         context,
         MaterialPageRoute(
           builder: (_) => ContentViewerPage(
-            title: 'سياسة الخصوصية',
+            title:       'سياسة الخصوصية',
             apiEndpoint: '/api/content/privacy-policy',
           ),
         ),
@@ -719,16 +754,16 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         context,
         MaterialPageRoute(
           builder: (_) => ContentViewerPage(
-            title: 'الشروط والأحكام',
+            title:       'الشروط والأحكام',
             apiEndpoint: '/api/content/terms-and-conditions',
           ),
         ),
       );
 
   // ══════════════════════════════════════════
-  //  Logout
+  //  Logout Dialog
   // ══════════════════════════════════════════
-  void _logout() {
+  void _showLogoutDialog() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -736,24 +771,19 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             textAlign: TextAlign.right,
             style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
         content: Text('هل أنت متأكد من تسجيل الخروج؟',
-            textAlign: TextAlign.right, style: GoogleFonts.cairo()),
+            textAlign: TextAlign.right,
+            style: GoogleFonts.cairo()),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('إلغاء',
-                style: GoogleFonts.cairo(color: Colors.grey)),
+            child:
+                Text('إلغاء', style: GoogleFonts.cairo(color: Colors.grey)),
           ),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              // ✅ نستخدم logout() من LoginPatientApiService
-              // بتمسح auth_token + refresh_token + user_type كلهم
-              await LoginPatientApiService.logout();
-              if (!mounted) return;
-              setState(() {
-                _isLoggedIn = false;
-                _profile = null;
-              });
+              // ✅ POST /api/Authentication/LogOut + مسح محلي + توجيه صريح
+              await _performLogout();
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: Text('تسجيل الخروج',
@@ -769,9 +799,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 //  Menu Item Model
 // ══════════════════════════════════════════
 class _MenuItem {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
+  final IconData    icon;
+  final String      title;
+  final String?     subtitle;
   final VoidCallback onTap;
 
   _MenuItem({

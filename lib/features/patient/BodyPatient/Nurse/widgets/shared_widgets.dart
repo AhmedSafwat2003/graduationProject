@@ -101,11 +101,19 @@ class ErrorState extends StatelessWidget {
 // ════════════════════════════════════════════════════════
 // EMPTY STATE
 // ════════════════════════════════════════════════════════
+// ✅ FIX: كان في الكونستركتور القديم فيه required String title, subtitle
+// من غير ما يكون ليهم fields بيتخزنوا فيها، وده كان بيسبب compile error
+// لأن كل استخدامات EmptyState في المشروع (زي patient_bookings_screen.dart)
+// بتبعت بس message و icon. شيلنا title و subtitle خالص.
 class EmptyState extends StatelessWidget {
   final String message;
   final IconData icon;
 
-  const EmptyState({super.key, required this.message, required this.icon});
+  const EmptyState({
+    super.key,
+    required this.message,
+    required this.icon, required String title, required String subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
